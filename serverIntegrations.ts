@@ -1,11 +1,23 @@
+import os from 'os';
+import fs from 'fs';
 import { Router, type Request, type Response } from 'express';
 import { createAiClient, validateIntegrationUrl, wrapUntrustedContext } from './serverAuth.ts';
 import type { AutonomousSchedulerService } from './serverScheduler.ts';
 import type {
+  AiIntegrationsService,
+  ApiProviderId,
+  CompanionIntegrationsSyncPayload,
+  DevProviderId,
+} from './serverAiProviders.ts';
+import type {
+  AiRoutingConfig,
   HomeAssistantEntity,
+  LlmProviderId,
+  LlmProviderStatusItem,
   MapsPlaceItem,
   MapsRouteSummary,
   NewsBriefingItem,
+  ServerSystemMetrics,
   SourceCredibilityTier,
   WeatherBriefing,
 } from './src/types/assistant.ts';
@@ -50,7 +62,10 @@ function extractFirstJsonObject(raw: string): Record<string, unknown> | null {
   }
 }
 
-export function createIntegrationsRouter(scheduler: AutonomousSchedulerService): Router {
+export function createIntegrationsRouter(
+  scheduler: AutonomousSchedulerService,
+  aiProviders: AiIntegrationsService
+): Router {
   const router = Router();
 
   // Exact Server Time & Clock Endpoint (no AI needed)
@@ -76,6 +91,218 @@ export function createIntegrationsRouter(scheduler: AutonomousSchedulerService):
         year: 'numeric',
       }),
     });
+  });
+
+  // Real Server Host System Metrics (never fabricated)
+  router.get('/system/metrics', (_req: Request, res: Response) => {
+    const cpus = os.cpus();
+    const cpuCores = Math.max(1, cpus.length);
+    const load1m = os.loadavg()[0] || 0;
+    const cpuPercent = Math.min(100, Math.max(1, Math.round((load1m / cpuCores) * 100)));
+    const totalBytes = os.totalmem();
+    const freeBytes = os.freemem();
+    const usedBytes = Math.max(0, totalBytes - freeBytes);
+    const ramPercent = Math.min(100, Math.round((usedBytes / Math.max(1, totalBytes)) * 100));
+
+    let diskPercent = 0;
+    let diskUsedGb = 0;
+    let diskTotalGb = 0;
+    try {
+      const stat = fs.statfsSync('/');
+      const totalDisk = Number(stat.blocks) * Number(stat.bsize);
+      const availDisk = Number(stat.bavail) * Number(stat.bsize);
+      const usedDisk = Math.max(0, totalDisk - availDisk);
+      diskTotalGb = Math.round((totalDisk / 1024 ** 3) * 10) / 10;
+      diskUsedGb = Math.round((usedDisk / 1024 ** 3) * 10) / 10;
+      diskPercent = totalDisk > 0 ? Math.min(100, Math.round((usedDisk / totalDisk) * 100)) : 0;
+    } catch {
+      diskPercent = 0;
+    }
+
+    const metrics: ServerSystemMetrics = {
+      cpuPercent,
+      cpuCores,
+      ramPercent,
+      ramUsedGb: Math.round((usedBytes / 1024 ** 3) * 100) / 100,
+      ramTotalGb: Math.round((totalBytes / 1024 ** 3) * 100) / 100,
+      diskPercent,
+      diskUsedGb,
+      diskTotalGb,
+      uptimeMinutes: Math.round(os.uptime() / 60),
+      hostname: os.hostname(),
+      platform: os.platform(),
+      source: 'server',
+      collectedAt: new Date().toISOString(),
+    };
+    res.json({ ok: true, metrics });
+  });
+
+  // Real Multi-LLM + Dev Provider Status Probe (cached 20s unless refresh=1; never reports Connected without verified probe)
+  let llmCache: { at: number; providers: LlmProviderStatusItem[] } | null = null;
+  const invalidateLlmCache = (): void => {
+    llmCache = null;
+  };
+
+  router.get('/llm/status', async (req: Request, res: Response) => {
+    const force = req.query.refresh === '1';
+    if (!force && llmCache && Date.now() - llmCache.at < 20_000) {
+      res.json({
+        ok: true,
+        providers: llmCache.providers,
+        routingConfig: aiProviders.getRoutingConfig(),
+        cached: true,
+      });
+      return;
+    }
+    const providers = await aiProviders.getAllStatuses(force);
+    llmCache = { at: Date.now(), providers };
+    res.json({
+      ok: true,
+      providers,
+      routingConfig: aiProviders.getRoutingConfig(),
+      cached: false,
+    });
+  });
+
+  const isApiProviderId = (val: string): val is ApiProviderId =>
+    val === 'gemini' ||
+    val === 'openai' ||
+    val === 'groq' ||
+    val === 'claude' ||
+    val === 'openrouter' ||
+    val === 'ollama';
+
+  const isDevProviderId = (val: string): val is DevProviderId =>
+    val === 'claude_code' || val === 'cursor' || val === 'copilot';
+
+  router.post('/integrations/providers/:id/connect', async (req: Request, res: Response) => {
+    const id = String(req.params.id || '').trim() as LlmProviderId;
+    invalidateLlmCache();
+    if (isDevProviderId(id)) {
+      const devRes = await aiProviders.probeDevIntegration(id);
+      const item = aiProviders.buildDevStatusItem(id, devRes);
+      const providers = await aiProviders.getAllStatuses(false);
+      res.json({
+        ok: item.status === 'Connected',
+        provider: item,
+        providers,
+        error: item.status === 'Connected' ? undefined : item.detail,
+      });
+      return;
+    }
+    if (!isApiProviderId(id)) {
+      res.status(404).json({ ok: false, error: `Unknown provider "${id}".` });
+      return;
+    }
+    const body = (req.body || {}) as {
+      apiKey?: string;
+      baseUrl?: string;
+      model?: string;
+      useEnv?: boolean;
+    };
+    const out = await aiProviders.connectProvider(id, {
+      apiKey: id === 'gemini' ? undefined : body.apiKey,
+      baseUrl: body.baseUrl,
+      model: body.model,
+      useEnv: Boolean(body.useEnv),
+    });
+    invalidateLlmCache();
+    const providers = await aiProviders.getAllStatuses(false);
+    scheduler.addLog({
+      command: `connect:${id}`,
+      intent: 'ai_provider_connect',
+      source: 'brain',
+      status: out.ok ? 'COMPLETED' : 'FAILED',
+      detail: `${id}: ${out.status.detail}`,
+      verified: out.ok,
+    });
+    res.status(out.ok ? 200 : 400).json({
+      ok: out.ok,
+      provider: out.status,
+      providers,
+      error: out.error,
+    });
+  });
+
+  router.post('/integrations/providers/:id/disconnect', async (req: Request, res: Response) => {
+    const id = String(req.params.id || '').trim() as LlmProviderId;
+    invalidateLlmCache();
+    if (isDevProviderId(id)) {
+      const providers = await aiProviders.getAllStatuses(false);
+      res.json({ ok: true, providers });
+      return;
+    }
+    if (!isApiProviderId(id)) {
+      res.status(404).json({ ok: false, error: `Unknown provider "${id}".` });
+      return;
+    }
+    const item = aiProviders.disconnectProvider(id);
+    invalidateLlmCache();
+    const providers = await aiProviders.getAllStatuses(false);
+    scheduler.addLog({
+      command: `disconnect:${id}`,
+      intent: 'ai_provider_disconnect',
+      source: 'brain',
+      status: 'COMPLETED',
+      detail: `${id} disconnected cleanly.`,
+      verified: true,
+    });
+    res.json({ ok: true, provider: item, providers });
+  });
+
+  router.post('/integrations/providers/:id/test', async (req: Request, res: Response) => {
+    const id = String(req.params.id || '').trim() as LlmProviderId;
+    invalidateLlmCache();
+    if (isDevProviderId(id)) {
+      const devRes = await aiProviders.probeDevIntegration(id);
+      const item = aiProviders.buildDevStatusItem(id, devRes);
+      const providers = await aiProviders.getAllStatuses(false);
+      res.json({ ok: item.status === 'Connected', provider: item, providers, devProbe: devRes });
+      return;
+    }
+    if (!isApiProviderId(id)) {
+      res.status(404).json({ ok: false, error: `Unknown provider "${id}".` });
+      return;
+    }
+    const snap = await aiProviders.probeApiProvider(id);
+    const item = aiProviders.buildApiStatusItem(id, snap);
+    invalidateLlmCache();
+    const providers = await aiProviders.getAllStatuses(false);
+    res.json({ ok: item.status === 'Connected', provider: item, providers });
+  });
+
+  router.post('/integrations/providers/:id/model', async (req: Request, res: Response) => {
+    const id = String(req.params.id || '').trim() as LlmProviderId;
+    if (!isApiProviderId(id)) {
+      res.status(400).json({ ok: false, error: `Model selection applies to API providers ("${id}" is not an API provider).` });
+      return;
+    }
+    const model = String((req.body as { model?: string })?.model || '').trim();
+    if (!model) {
+      res.status(400).json({ ok: false, error: 'Model ID is required.' });
+      return;
+    }
+    const selected = aiProviders.setSelectedModel(id, model);
+    invalidateLlmCache();
+    const providers = await aiProviders.getAllStatuses(false);
+    res.json({ ok: true, providerId: id, model: selected, providers });
+  });
+
+  router.get('/integrations/routing', (_req: Request, res: Response) => {
+    res.json({ ok: true, routingConfig: aiProviders.getRoutingConfig() });
+  });
+
+  router.post('/integrations/routing', (req: Request, res: Response) => {
+    const updated = aiProviders.updateRoutingConfig((req.body || {}) as Partial<AiRoutingConfig>);
+    res.json({ ok: true, routingConfig: updated });
+  });
+
+  router.post('/integrations/companion-sync', async (req: Request, res: Response) => {
+    const payload = (req.body || {}) as CompanionIntegrationsSyncPayload;
+    aiProviders.syncCompanionIntegrations(payload);
+    invalidateLlmCache();
+    const providers = await aiProviders.getAllStatuses(false);
+    res.json({ ok: true, providers });
   });
 
   // Live Grounded Weather Briefing

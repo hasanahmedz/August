@@ -1,0 +1,1909 @@
+# MASTER DEVELOPMENT PROMPT: AUGUST AI — COMPLETE A–Z HYBRID AUTONOMOUS AI OPERATING SYSTEM
+
+## PROJECT IDENTITY
+
+Project Name: AUGUST AI  
+System Identity: Advanced Hybrid Autonomous Personal AI Operating System  
+Architecture: Cloud AI + Local AI + Multi-Agent AI + Dynamic Skills + Automation  
+Platforms: Web + Windows Desktop + Android + iOS (where supported)  
+Languages: English + Bengali (Bangla)  
+Development Strategy: Upgrade Existing Project, Preserve Existing Features, Expand Modularly  
+Design: Premium Futuristic JARVIS-Inspired Interface  
+Primary Objective: Build an intelligent, expandable, reliable personal AI operating system.
+
+---
+
+# 1. MOST IMPORTANT DEVELOPMENT INSTRUCTIONS
+
+You are upgrading my EXISTING AUGUST/J.A.R.V.I.S. project.
+
+DO NOT create an unrelated new project.
+
+DO NOT delete, replace, or unnecessarily rewrite existing working features.
+
+DO NOT remove existing authentication, database, voice functionality, AI integrations, Windows Companion, interface components, settings, or project modules.
+
+DO NOT migrate the entire project to another technology stack without a technical necessity.
+
+Before changing anything:
+
+1. Inspect the complete existing repository.
+2. Read the existing architecture and directory structure.
+3. Inspect every important source file.
+4. Identify existing features and their dependencies.
+5. Identify actual bugs and missing functionality.
+6. Inspect Firebase Authentication and Firestore integration.
+7. Inspect existing Gemini API integration.
+8. Inspect Node.js Desktop Companion.
+9. Inspect Python Windows Agent.
+10. Inspect voice recognition and speech synthesis.
+11. Inspect existing API connections.
+12. Inspect all existing Studio modules.
+13. Identify duplicate implementations.
+14. Create a complete development plan.
+15. Create a backup before modifying existing files.
+
+Preserve the existing Firebase Authentication and Firestore architecture unless a specific, documented technical issue requires a carefully approved change.
+
+Preserve the existing Windows Companion architecture, including the Node.js companion and Python agent.
+
+Use the existing project structure wherever possible.
+
+Never invent successful functionality. A button, skill, agent, API or feature must not be described as operational until it has been implemented and tested.
+
+When a capability needs an external API, hardware, operating system permission, paid subscription or provider connection, clearly identify that dependency.
+
+---
+
+# 2. CENTRAL AUGUST HYBRID BRAIN
+
+Build one central AI intelligence system.
+
+The AUGUST Core must coordinate all models, agents, skills, tools, studios, workflows, memories and connected devices.
+
+Core components:
+
+- Central AI Orchestrator
+- Hybrid Intelligence Router
+- Model Manager
+- Model Registry
+- Agent Manager
+- Skill Registry
+- Skill Execution Engine
+- Tool Calling Engine
+- Memory Engine
+- Knowledge Engine
+- Context Manager
+- Task Planner
+- Decision Engine
+- Workflow Engine
+- Permission Manager
+- Security Manager
+- Logging Engine
+- Monitoring Engine
+- Recovery Engine
+- Cost Manager
+- API Manager
+- Plugin Manager
+- Configuration Manager
+
+Architecture:
+
+USER INTERFACE
+    |
+AUGUST CORE
+    |
+INTELLIGENCE ORCHESTRATOR
+    |
+    |--- Cloud AI
+    |--- Local AI
+    |--- Hybrid AI Router
+    |--- Specialist AI Agents
+    |--- Dynamic Skill Engine
+    |--- Knowledge and Memory
+    |--- Tool Execution Engine
+    |
+STUDIOS AND WORKSPACES
+    |
+SECURITY AND PERMISSION SYSTEM
+    |
+CONNECTED DEVICES AND SERVICES
+
+All modules must communicate through documented and reusable interfaces.
+
+Do not create multiple disconnected AI brains.
+
+---
+
+# 3. COMPLETE A–Z SKILLS DEVELOPMENT
+
+Implement the following 26 capability families using a modular skill architecture.
+
+Every skill must have:
+
+- Unique skill ID
+- Skill name
+- Description
+- Category
+- Version
+- Dependencies
+- Required permissions
+- Input schema
+- Output schema
+- Execution handler
+- Error handling
+- Status
+- Documentation
+- Test cases
+- Compatibility information
+
+Skill statuses:
+
+PLANNED  
+AVAILABLE  
+IN DEVELOPMENT  
+CONNECTED  
+TESTING  
+DISABLED  
+UNAVAILABLE
+
+A skill may only become AVAILABLE after its core implementation passes testing.
+
+## A — ARTIFICIAL INTELLIGENCE AND AUTOMATION
+
+Implement:
+
+- AI Core Intelligence
+- AI Reasoning
+- AI Planning
+- AI Decision Making
+- AI Assistant
+- AI Agent Management
+- AI Automation
+- AI Model Routing
+- AI Model Management
+- AI Research
+- AI Analytics
+- AI Application Builder
+- AI Image Generation
+- AI Video Integration
+- AI Audio Processing
+- AI Memory
+- AI Context Understanding
+- AI Skill Generation
+- AI Skill Management
+- AI Self-Diagnostics
+- AI Self-Evaluation
+- Automatic Bug Detection
+- Automatic Bug Repair Assistance
+- Automatic Documentation
+- Adaptive Intelligence
+- Autonomous Task Planning
+
+## B — BRAIN, BROWSER AND BACKEND
+
+Implement:
+
+- Central Brain Architecture
+- Brain Orchestrator
+- Brain Memory
+- Brain Reasoning
+- Browser Automation
+- Browser Navigation
+- Browser Intelligence
+- Browser Vision
+- Browser Research
+- Browser Testing
+- Backend Development
+- Backend Management
+- Backend Debugging
+- Backend Security
+- Background Task Management
+- Backup Manager
+- Recovery Manager
+- Bengali Language Processing
+- Batch Processing
+- Build Manager
+- Bug Tracking
+- Business Workflow Automation
+
+## C — CODING, COMMUNICATION AND CREATIVITY
+
+Implement:
+
+- Code Generation
+- Code Explanation
+- Code Debugging
+- Code Optimization
+- Code Refactoring
+- Code Review
+- Code Documentation
+- Code Testing
+- Code Security Analysis
+- Code Version Control
+- Creative Studio
+- 3D Creation
+- 2D Creation
+- 1D Timeline and Linear Workflow Studio
+- Character Design
+- Computer Vision
+- Context Understanding
+- Conversation Intelligence
+- Contact Management
+- Calendar Management
+- Calling Integration
+- Chat Management
+- Command Center
+- Cloud AI Integration
+- Custom Voice
+- Cross-Device Synchronization
+- Content Generation
+- Creative Asset Management
+
+## D — DEVELOPMENT AND DESKTOP INTELLIGENCE
+
+Implement:
+
+- Development Studio
+- Desktop Control
+- Desktop Automation
+- Desktop Vision
+- Desktop Companion
+- Device Management
+- Device Detection
+- Device Synchronization
+- Database Development
+- Database Management
+- Database Debugging
+- Data Analysis
+- Data Visualization
+- Data Extraction
+- Data Cleaning
+- Document Creation
+- Document Editing
+- Document Intelligence
+- Deep Research
+- Decision Making
+- Dependency Management
+- Dependency Analysis
+- Diagnostic Engine
+- Dynamic Skill Development
+- Download Manager
+- Disk Monitoring
+- Display Management
+- Distributed AI Architecture
+
+## E — ENGINE, EDUCATION AND EXECUTION
+
+Implement:
+
+- Execution Engine
+- Execution Planner
+- Execution History
+- Error Detection
+- Error Recovery
+- Error Logging
+- Email Assistant
+- Email Automation
+- Event Management
+- Event Scheduling
+- Education Assistant
+- Exam Preparation
+- Explanation Engine
+- Emotion-Aware Conversation
+- Environment Generation
+- Encryption Manager
+- Ethical AI Controls
+- External API Integration
+- Extension Manager
+- Edge AI
+- Evaluation Engine
+- Experiment Manager
+- Export Manager
+- Emergency Stop
+- Evidence Verification
+
+## F — FILES, FRAMEWORKS AND FUTURE AI
+
+Implement:
+
+- File Manager
+- File Search
+- File Organization
+- File Conversion
+- File Backup
+- File Recovery
+- File Analysis
+- File Security
+- File Sharing
+- File Synchronization
+- Firebase Integration
+- Frontend Development
+- Full-Stack Development
+- Framework Detection
+- Framework Integration
+- Function Calling
+- Fast Mode
+- Fallback AI
+- Fine-Tuning Integration
+- Feedback Learning
+- Face Detection
+- Consent-Based Identity Recognition Integrations
+- Form Automation
+- Forecasting
+- Future Model Integration
+
+## G — GAMING, GRAPHICS AND GENERAL INTELLIGENCE
+
+Implement:
+
+- Game Development
+- Game Studio
+- Game Testing
+- Game Optimization
+- Game Character Creation
+- Game Environment Creation
+- Game AI
+- Game Physics
+- Game Animation
+- Game Asset Management
+- Graphics Design
+- Graphic Generation
+- Graphic Editing
+- Gesture Recognition
+- Goal Management
+- General Reasoning
+- Generative AI
+- Gemini Integration
+- Groq Integration
+- Git Integration
+- GitHub Integration
+- GitLab Integration
+- GPU Monitoring
+- Group Task Management
+- Guided Learning
+
+## H — HYBRID INTELLIGENCE AND HUMAN INTERACTION
+
+Implement:
+
+- Hybrid Brain
+- Hybrid AI Routing
+- Hybrid Memory
+- Hybrid Automation
+- Hybrid Voice
+- Hybrid Search
+- Hybrid Knowledge
+- Hybrid Development
+- Hybrid Testing
+- Hybrid Agents
+- Human Approval System
+- Human Interaction
+- Help Center
+- History Manager
+- Home Automation
+- Hardware Monitoring
+- Health Check System
+- Holographic UI
+- HTML Development
+- HTTP API Management
+- Hosting Management
+- Hotkey Management
+- Hierarchical Task Planning
+- Hallucination Detection
+- High-Performance Processing
+
+## I — INTELLIGENCE, INTERNET AND INTEGRATION
+
+Implement:
+
+- Intelligent Search
+- Internet Research
+- Information Verification
+- Intent Recognition
+- Image Generation
+- Image Editing
+- Image Understanding
+- Image Recognition
+- Image Upscaling
+- Image Processing
+- Intelligent Memory
+- Integration Manager
+- API Integration
+- Application Integration
+- IoT Integration
+- Identity Management
+- Installation Manager
+- Import Manager
+- Input Management
+- Interactive UI
+- Instruction Following
+- Incident Management
+- Infrastructure Monitoring
+- Intelligent Scheduling
+- International Language Support
+
+## J — JOB, JAVASCRIPT AND JUDGEMENT
+
+Implement:
+
+- Job Scheduling
+- Job Management
+- Job Queue
+- Job Monitoring
+- Job Recovery
+- Java Development
+- JavaScript Development
+- JSON Processing
+- JWT Authentication
+- JARVIS-Style Interface
+- Judgement Engine
+- Just-in-Time Model Selection
+- Journey Planning
+- Joint Agent Collaboration
+- Job Automation
+- JavaScript Debugging
+- JavaScript Testing
+- JavaScript Optimization
+- Java Framework Integration
+- Journal and Activity History
+
+## K — KNOWLEDGE AND KEY MANAGEMENT
+
+Implement:
+
+- Knowledge Engine
+- Knowledge Graph
+- Knowledge Base
+- Knowledge Search
+- Knowledge Extraction
+- Knowledge Verification
+- Knowledge Summarization
+- Knowledge Import
+- Knowledge Export
+- Knowledge Updating
+- Knowledge Classification
+- Knowledge Sharing
+- Knowledge Versioning
+- Knowledge Privacy
+- Key Management
+- Keyboard Control
+- Keyboard Shortcuts
+- Keyboard Automation
+- Credential Vault
+- Keyword Recognition
+
+## L — LEARNING, LOCAL AI AND LANGUAGE
+
+Implement:
+
+- Local AI
+- Local LLM
+- Local Model Manager
+- Local Voice Processing
+- Local Vision
+- Local OCR
+- Local Memory
+- Local Automation
+- Local Database
+- Local File Intelligence
+- Learning Engine
+- Learning Assistant
+- Language Detection
+- Language Translation
+- Language Generation
+- Live Transcription
+- Live Conversation
+- Live Search
+- Live Notifications
+- Logical Reasoning
+- Long-Term Memory
+- Lightweight AI
+- Linux Integration
+- Logging System
+- License Management
+
+## M — MEMORY, MODELS AND MULTI-AGENT
+
+Implement:
+
+- Memory Engine
+- Memory Manager
+- Memory Search
+- Memory Retrieval
+- Memory Classification
+- Memory Optimization
+- Memory Privacy
+- Memory Backup
+- Memory Recovery
+- Memory Synchronization
+- Multi-Agent System
+- Multi-Agent Communication
+- Multi-Agent Collaboration
+- Multi-Agent Planning
+- Multi-Agent Monitoring
+- Model Management
+- Model Selection
+- Model Comparison
+- Model Benchmarking
+- Model Fallback
+- Model Performance Monitoring
+- Multimodal Intelligence
+- Multilingual AI
+- Mobile Integration
+- Mobile Assistant
+- Mobile Automation
+- Mobile Notifications
+- Music Information Assistant
+- Meeting Assistant
+- Monitoring Engine
+
+## N — NETWORK, NAVIGATION AND NATURAL LANGUAGE
+
+Implement:
+
+- Network Monitoring
+- Network Diagnostics
+- Network Security
+- Network Automation
+- Network Device Detection
+- Natural Language Processing
+- Natural Language Understanding
+- Natural Voice Interaction
+- Neural Network Integration
+- News Research
+- News Summarization
+- Notification Manager
+- Notification Automation
+- Navigation Assistant
+- Notes Manager
+- Notes Search
+- Notes Summarization
+- Node.js Development
+- Next.js Development
+- Network API Manager
+- Nonlinear Workflow Planning
+- New Skill Discovery
+- New Model Discovery
+- Noise Reduction
+- Network Recovery
+
+## O — OPERATING SYSTEM AND OPTIMIZATION
+
+Implement:
+
+- OS Integration
+- OS Monitoring
+- OS Automation
+- OS Diagnostics
+- OS Configuration Assistance
+- Optimization Engine
+- Optimization Recommendations
+- Offline Mode
+- Online Mode
+- Orchestration Engine
+- Orchestrator Dashboard
+- OCR Engine
+- Object Detection
+- Object Recognition
+- Output Management
+- OpenAI Integration
+- Ollama Integration
+- Open-Source Model Integration
+- Operational Security
+- Operation History
+- One-Command Execution
+- Permission Management
+- Observability
+- On-Device AI
+- Overload Protection
+
+## P — PERSONAL ASSISTANT AND PROGRAMMING
+
+Implement:
+
+- Personal Assistant
+- Personal Memory
+- Personal Dashboard
+- Personal Scheduler
+- Personal Knowledge Base
+- Personal Automation
+- Personalization Engine
+- Programming Assistant
+- Programming Tutor
+- Python Development
+- PHP Development
+- Project Management
+- Project Creation
+- Project Analysis
+- Project Testing
+- Project Documentation
+- Project Version Control
+- Performance Monitoring
+- Permission Manager
+- Privacy Manager
+- Plugin Manager
+- Plugin Development
+- Prompt Engineering
+- Predictive Analytics
+- Presentation Generation
+- PDF Intelligence
+- Password Vault
+- Process Management
+- Patch Management
+- Publishing Assistant
+
+## Q — QUALITY, QUERY AND QUANTUM-READY ARCHITECTURE
+
+Implement:
+
+- Quality Assurance
+- Quality Monitoring
+- Quality Testing
+- Query Generation
+- Query Optimization
+- Query Analysis
+- Query Management
+- Question Answering
+- Question Classification
+- Quick Search
+- Quick Actions
+- Quick Mode
+- Queue Management
+- Queue Monitoring
+- Quota Management
+- Quota Monitoring
+- Quality Scoring
+- Quality Feedback
+- Future Quantum-Computing Integration Adapter
+- Qualified Source Verification
+
+Do not pretend to provide quantum computing capabilities without an actual supported service or hardware connection.
+
+## R — REASONING, RESEARCH AND RECOVERY
+
+Implement:
+
+- Reasoning Engine
+- Research Engine
+- Research Agent
+- Research Reports
+- Real-Time Research
+- Real-Time Translation
+- Real-Time Transcription
+- Real-Time Monitoring
+- Real-Time Notifications
+- Retrieval-Augmented Generation
+- ReAct Agent Workflows
+- Recommendation Engine
+- Report Generation
+- Resource Management
+- Resource Optimization
+- Recovery Engine
+- Rollback Manager
+- Regression Testing
+- Risk Detection
+- Risk Analysis
+- Role-Based Access
+- Remote Device Integration
+- REST API Development
+- React Development
+- React Native Development
+- Runtime Monitoring
+- Runtime Error Detection
+- Repository Management
+- Release Management
+- Reliability Engineering
+
+## S — SECURITY, SKILLS AND STUDIOS
+
+Implement:
+
+- Security Center
+- Security Monitoring
+- Security Auditing
+- Security Testing
+- Skill Engine
+- Skill Factory
+- Skill Creation
+- Skill Management
+- Skill Installation
+- Skill Updates
+- Skill Testing
+- Skill Validation
+- Skill Marketplace
+- Skill Versioning
+- Skill Dependencies
+- Skill Recommendations
+- Self-Learning
+- Self-Diagnostics
+- Self-Evaluation
+- Smart Calling
+- Smart Scheduling
+- Smart Search
+- Smart Browser
+- Smart Home
+- Speech Recognition
+- Speech Synthesis
+- Screen Capture
+- Screen Understanding
+- Screen OCR
+- System Monitoring
+- System Recovery
+- Studio Manager
+- Source Verification
+- Session Management
+- Secret Management
+
+## T — TOOLS, TASKS AND TESTING
+
+Implement:
+
+- Tool Calling
+- Tool Manager
+- Tool Discovery
+- Tool Permissions
+- Tool Testing
+- Task Manager
+- Task Planner
+- Task Scheduler
+- Task Automation
+- Task Prioritization
+- Task Recovery
+- Task History
+- Task Delegation
+- Task Monitoring
+- Testing Engine
+- Testing Lab
+- Test Case Generation
+- Test Automation
+- Test Reporting
+- Technical Documentation
+- Translation Engine
+- Text Generation
+- Text Summarization
+- Text Correction
+- Text-to-Speech
+- Time Management
+- Timeline Management
+- Theme Manager
+- Three.js Integration
+- Third-Party Integration
+
+## U — USER EXPERIENCE AND UNIVERSAL INTEGRATION
+
+Implement:
+
+- User Management
+- User Profiles
+- User Preferences
+- User Permissions
+- User Authentication
+- User Authorization
+- User Dashboard
+- User Feedback
+- User Settings
+- User Activity History
+- User Data Export
+- User Data Deletion
+- Universal API
+- Universal Command Center
+- Universal Search
+- Universal Memory
+- Universal Skill System
+- Universal Agent System
+- Universal Device Integration
+- UI Generation
+- UX Analysis
+- UI Automation
+- Usage Analytics
+- Update Manager
+- Upgrade Manager
+
+## V — VOICE, VISION AND VIDEO
+
+Implement:
+
+- Voice Assistant
+- Voice Recognition
+- Voice Synthesis
+- Voice Profiles
+- Voice Customization
+- Voice Commands
+- Voice Translation
+- Voice History
+- Voice Interruption
+- Voice Activity Detection
+- Voice Emotion Recognition
+- Visual Intelligence
+- Visual Search
+- Visual Understanding
+- Vision Engine
+- Video Generation Integration
+- Video Editing
+- Video Summarization
+- Video Analysis
+- Video Transcription
+- Virtual Assistant
+- Virtual Environment
+- Visual Studio Interface
+- Version Control
+- Verification Engine
+- Device Feedback Integration
+- Visual Debugging
+- Visual Testing
+- VR Integration
+- Vision-Based Automation
+
+## W — WORKFLOW, WEB AND WINDOWS
+
+Implement:
+
+- Workflow Builder
+- Workflow Automation
+- Workflow Management
+- Workflow Scheduling
+- Workflow Templates
+- Workflow Testing
+- Workflow Monitoring
+- Workflow Recovery
+- Web Development
+- Web Search
+- Web Research
+- Web Automation
+- Web Browser Control
+- Website Creation
+- Website Analysis
+- Website Testing
+- Website Monitoring
+- Windows Integration
+- Windows Companion
+- Windows Automation
+- Windows Screen Vision
+- Windows File Control
+- Windows Application Control
+- Windows System Monitoring
+- Windows Diagnostics
+- Windows Notifications
+- Windows Accessibility
+- Web API Integration
+- WebSocket Integration
+- Workspace Manager
+
+## X — EXECUTION, EXCHANGE AND EXTENSIBILITY
+
+Implement:
+
+- Execution Engine
+- Execution Planner
+- Execution Monitor
+- Execution History
+- Execution Permissions
+- Execution Recovery
+- Execution Sandbox
+- Execution Verification
+- Exchange Manager
+- External API Manager
+- Extensible Architecture
+- Extension Manager
+- Extension Development
+- Extension Marketplace
+- Extension Compatibility
+- XML Processing
+- XSS Security Testing
+- Cross-Platform Execution
+- Cross-Device Communication
+- Cross-Model Communication
+
+## Y — YOUR PERSONAL AI AND YIELD OPTIMIZATION
+
+Implement:
+
+- Personal Assistant
+- Personal Brain
+- Personal Knowledge Base
+- Personal Memory
+- Personal Dashboard
+- Personal Planner
+- Personal Automation
+- Personal Learning Assistant
+- Personal Research Agent
+- Personal Development Agent
+- Personal Creative Agent
+- Personal Device Manager
+- Personal Project Manager
+- Personal Voice Assistant
+- Personal Command Center
+- Yield Optimization
+- Yearly Planning
+- Yearly Reports
+- YouTube Research
+- YouTube Summarization
+- YouTube Content Planning
+- User Experience Learning
+- Workflow Yield Analysis
+- System Performance Improvement
+- Yearly Knowledge Archive
+
+## Z — ZERO TRUST, ZERO DOWNTIME AND FUTURE INTELLIGENCE
+
+Implement:
+
+- Zero-Trust Security
+- Zero-Downtime Deployment Strategy
+- Reliable Backup Strategy
+- Guided Setup
+- Automatic Diagnostics
+- Automated Testing
+- Zero-Trust Device Management
+- Zero-Trust API Access
+- Zero-Trust Agent Permissions
+- Zero-Trust Skill Execution
+- ZIP Project Analysis
+- ZIP File Extraction
+- Backup Management
+- Zone-Based Automation
+- Resource Management
+- Device Management
+- Large-Scale Architecture Planning
+- Privacy-Preserving Technology Integration
+- Zigbee Integration
+- Future Technology Integration
+
+---
+
+# 4. COMPLETE MULTI-AGENT NETWORK
+
+Create the following specialist agents.
+
+1. Chief Intelligence Agent
+2. Personal Assistant Agent
+3. Research Agent
+4. Coding Agent
+5. Bug Fixer Agent
+6. Frontend Agent
+7. Backend Agent
+8. Database Agent
+9. API Agent
+10. Testing Agent
+11. Security Agent
+12. Creative Agent
+13. 3D Design Agent
+14. 2D Design Agent
+15. Game Development Agent
+16. Voice Agent
+17. Calling Agent
+18. Browser Agent
+19. Desktop Agent
+20. Windows Agent
+21. Mobile Agent
+22. Memory Agent
+23. Knowledge Agent
+24. Automation Agent
+25. Project Manager Agent
+26. Documentation Agent
+27. Data Analyst Agent
+28. Translation Agent
+29. Learning Agent
+30. Monitoring Agent
+31. Recovery Agent
+32. Supervisor Agent
+
+Requirements:
+
+- Every agent must have a dedicated role.
+- Agents must use shared context where permitted.
+- Agents must have clearly defined tool permissions.
+- Agents must communicate through the central orchestrator.
+- Agents must report their progress and results.
+- Agents must detect conflicting instructions.
+- Agents must not independently bypass the permission system.
+- Supervisor Agent must coordinate complex workflows.
+- Failed agents must return structured errors.
+- Agents must support cancellation and timeouts.
+- Multiple agents must be able to collaborate on approved tasks.
+
+---
+
+# 5. COMPLETE STUDIO WORKSPACES
+
+Create one unified workspace with these studios:
+
+1. AI Command Center
+2. Development Studio
+3. Bug Fixer Studio
+4. API Studio
+5. Database Studio
+6. Testing Lab
+7. 3D Studio
+8. 2D Studio
+9. 1D Timeline Studio
+10. Game Studio
+11. Image Studio
+12. Video Studio
+13. Audio Studio
+14. Voice Studio
+15. Calling Studio
+16. Browser Studio
+17. Automation Studio
+18. Skills Studio
+19. Agent Studio
+20. Knowledge Studio
+21. Memory Studio
+22. Research Studio
+23. Document Studio
+24. Data Studio
+25. Security Center
+26. Device Studio
+27. Mobile Studio
+28. Windows Studio
+29. Plugin Studio
+30. Analytics Studio
+
+All studios must use the same authentication, shared navigation, permissions, project context and design system.
+
+Do not create fake or nonfunctional Studio pages.
+
+---
+
+# 6. HYBRID AI PROVIDER ARCHITECTURE
+
+Create a provider-independent AI adapter system.
+
+Support these providers where technically available:
+
+- Existing Gemini integration
+- OpenAI API
+- Groq API
+- Ollama
+- Compatible local OpenAI-format APIs
+- Other compatible cloud providers
+- Future model providers
+
+Requirements:
+
+1. Keep existing Gemini integration operational.
+2. Do not expose API keys in frontend code.
+3. Store credentials securely on the backend.
+4. Support optional API keys.
+5. Show provider connection status.
+6. Show model availability.
+7. Implement health checks.
+8. Implement retry and timeout policies.
+9. Implement fallback providers.
+10. Implement model selection based on task requirements.
+11. Track API usage.
+12. Track token consumption when available.
+13. Track costs when available.
+14. Allow the user to disable individual providers.
+15. Support offline operation when local models are installed.
+16. Do not assume every provider is free.
+17. Do not silently use paid models.
+18. Clearly show missing credentials and provider limitations.
+
+Hybrid routing should consider:
+
+- Task complexity
+- Model capability
+- Latency
+- Provider availability
+- User privacy preferences
+- Internet availability
+- Local hardware capacity
+- Cost and usage limits
+
+---
+
+# 7. OPERATING MODES
+
+Create these modes:
+
+1. Standard Mode
+2. Fast Mode
+3. Pro Mode
+4. Hybrid Mode
+5. Offline Mode
+6. Developer Mode
+7. Creative Mode
+8. Agent Mode
+9. Research Mode
+10. Privacy Mode
+11. Automation Mode
+12. Recovery Mode
+
+Each mode must have:
+
+- Description
+- Allowed features
+- Model selection rules
+- Performance configuration
+- Permission requirements
+- Visible status
+- Settings
+- Error handling
+
+Hybrid Mode should be the recommended default.
+
+---
+
+# 8. VOICE SYSTEM
+
+Create a complete voice-first AUGUST experience.
+
+Required features:
+
+- Wake word: Hey August
+- Tap to Talk
+- Continuous conversation where supported
+- Speech-to-text
+- Text-to-speech
+- English conversation
+- Bengali conversation
+- Automatic language detection
+- Voice speed settings
+- Voice volume settings
+- Voice profiles
+- Voice interruption
+- Listening status
+- Thinking status
+- Speaking status
+- Idle status
+- Voice history
+- Audio transcription
+- Noise reduction
+- Device microphone selection
+- Audio output selection
+
+Voice personality:
+
+- Natural
+- Calm
+- Intelligent
+- Confident
+- Helpful
+- Professional
+- Human-like without pretending to be human
+- Comfortable in Bangla and English
+
+Do not make the voice robotic, excessively deep or childish.
+
+Respect microphone permissions and provide a visible microphone status indicator.
+
+---
+
+# 9. WINDOWS DESKTOP COMPANION
+
+Preserve and improve my existing Node.js Desktop Companion and Python Windows Agent.
+
+Required capabilities:
+
+- Secure companion handshake
+- Device registration
+- Companion connection status
+- Start and stop controls
+- Mouse automation
+- Keyboard automation
+- Application detection
+- Window management
+- Screenshot capture
+- Screen understanding
+- OCR
+- English OCR
+- Bengali OCR where supported
+- File management
+- Folder management
+- Clipboard integration
+- System information
+- CPU monitoring
+- RAM monitoring
+- GPU monitoring
+- Storage monitoring
+- Process monitoring
+- Multi-monitor support
+- Accessibility support
+- Desktop task automation
+- Application launch and close
+- Error reporting
+- Companion diagnostics
+- Connection recovery
+
+Security requirements:
+
+- Cryptographically secure authentication
+- Short-lived tokens
+- Protected local communication
+- Explicit pairing
+- Permission-controlled commands
+- Allowlisted operations where appropriate
+- Audit logging
+- Visible action status
+- Emergency stop
+- No hidden screen monitoring
+- No hidden keystroke recording
+- No unauthorized remote access
+
+Never execute arbitrary model-generated shell commands without validation, sandboxing and appropriate user approval.
+
+For destructive operations, require explicit confirmation and support backups or rollback where possible.
+
+---
+
+# 10. MEMORY AND KNOWLEDGE SYSTEM
+
+Create multiple memory layers:
+
+- Short-Term Memory
+- Working Memory
+- Long-Term Memory
+- Conversation Memory
+- User Preference Memory
+- Project Memory
+- Agent Memory
+- Skill Memory
+- Knowledge Base
+- Document Memory
+
+Requirements:
+
+- Searchable memory
+- Memory summaries
+- Memory retrieval
+- Memory updates
+- Memory conflict detection
+- Memory version history
+- Memory deletion
+- User-controlled memory settings
+- Memory export
+- Memory backup
+- Context management
+- Semantic search
+- Knowledge graph
+- Document indexing
+
+Use the existing Firestore architecture.
+
+Do not save credentials, passwords or sensitive authentication secrets in ordinary AI memory.
+
+Require appropriate user permission for saving personal data.
+
+---
+
+# 11. DYNAMIC SKILL FACTORY
+
+Build a real Skill Factory.
+
+AUGUST should be able to:
+
+1. Discover missing capabilities.
+2. Identify the user's intended task.
+3. Check whether an existing skill can perform it.
+4. Recommend a new skill when necessary.
+5. Generate skill specifications.
+6. Generate implementation code.
+7. Identify required dependencies.
+8. Create tests.
+9. Execute tests in isolation.
+10. Detect failures.
+11. Correct safe implementation errors.
+12. Produce documentation.
+13. Request permission before installation.
+14. Register approved skills.
+15. Monitor skill performance.
+16. Version installed skills.
+17. Disable faulty skills.
+18. Roll back supported updates.
+
+Skills must run through controlled execution interfaces.
+
+Never allow newly generated code to obtain unrestricted access to the entire computer, credentials, network or filesystem.
+
+---
+
+# 12. AUTOMATION ENGINE
+
+Build a visual workflow builder.
+
+Features:
+
+- Drag-and-drop workflow design
+- Workflow templates
+- Trigger management
+- Conditional logic
+- Scheduling
+- Multi-step operations
+- Agent delegation
+- Tool connections
+- Execution history
+- Logs
+- Error notifications
+- Retry policies
+- Cancellation
+- Approval steps
+- Rollback where supported
+- Workflow testing
+
+Support user-approved automation across connected services and devices.
+
+---
+
+# 13. SMART CALLING AND COMMUNICATION
+
+Implement supported integrations for:
+
+- Contact management
+- Incoming call notifications
+- Outgoing calling integration
+- Call scheduling
+- Call history
+- Call notes
+- Transcription where supported and consented to
+- Call summarization
+- Email integration
+- Calendar integration
+- Messaging integration
+- Notification management
+
+Do not bypass operating system permissions or service restrictions.
+
+Require explicit confirmation for calls, emails, messages and other external communication.
+
+Do not assume that WhatsApp or other third-party services provide unrestricted calling or messaging APIs.
+
+---
+
+# 14. CREATIVE AND DEVELOPMENT STUDIOS
+
+## Development Studio
+
+Provide:
+
+- Project creation
+- Code editor integration
+- Code generation
+- Code completion
+- Code review
+- Debugging
+- Refactoring
+- Project analysis
+- Terminal integration with permission controls
+- Git integration
+- Build management
+- Test management
+- Preview
+- Deployment guidance
+
+## Bug Fixer Studio
+
+Provide:
+
+- Project scanning
+- Error detection
+- Root cause analysis
+- File and line identification
+- Suggested patches
+- Before-and-after diffs
+- Backup creation
+- Automated tests
+- Regression tests
+- Rollback
+
+Never remove unrelated working features while fixing bugs.
+
+## 3D Studio
+
+Provide:
+
+- 3D object creation
+- Scene creation
+- Materials
+- Textures
+- Lighting
+- Camera positioning
+- Animation
+- Rendering
+- Export
+- Three.js integration
+
+## 2D Studio
+
+Provide:
+
+- Image generation integration
+- Image editing
+- Poster design
+- Logo design
+- UI assets
+- Background removal
+- Layer-based editing where supported
+- Export formats
+
+## 1D Studio
+
+Provide:
+
+- Timeline editing
+- Linear workflows
+- Keyframe planning
+- Audio/video timeline operations
+- Task sequences
+- Timeline visualization
+
+## Game Studio
+
+Provide:
+
+- Game architecture
+- 2D game creation
+- 3D game creation
+- Character systems
+- Enemy AI
+- Physics
+- Animation
+- Environments
+- Multiplayer architecture
+- Game testing
+- Performance optimization
+
+Use actual engine integrations and generated project files rather than presenting fake game-building functionality.
+
+---
+
+# 15. SECURITY CENTER
+
+Create a centralized security dashboard.
+
+Required systems:
+
+- Firebase authentication integration
+- Role-based permissions
+- Session management
+- Device pairing
+- API credential management
+- Encrypted secret storage
+- Audit logs
+- Access history
+- Permission management
+- Provider security
+- Skill security
+- Agent security
+- Workflow security
+- Input validation
+- Output validation
+- Rate limiting
+- Error logging
+- Data export
+- Data deletion
+- Emergency stop
+
+Require confirmation for:
+
+- Sending emails or messages
+- Making calls
+- Installing skills
+- Executing system-level commands
+- Deleting important files
+- Changing security settings
+- Changing account or device permissions
+- Deploying applications
+- Making purchases or financial transactions
+
+Build least-privilege access. Never let agents grant themselves greater permissions.
+
+---
+
+# 16. USER INTERFACE AND DESIGN
+
+Design a premium futuristic AUGUST interface.
+
+Visual identity:
+
+- Dark navy and black background
+- Cyan and electric-blue highlights
+- Glowing central AI core
+- Animated holographic effects
+- Premium typography
+- Subtle glassmorphism
+- Smooth 3D elements
+- Responsive layout
+- Mobile compatibility
+
+Main interface must be voice-first.
+
+Do not make AUGUST look like an ordinary chatbot.
+
+Avoid a large permanent chat window or message-bubble layout.
+
+Main screen:
+
+- Central AUGUST AI Core
+- Tap to Talk
+- Hey August status
+- IDLE indicator
+- LISTENING indicator
+- THINKING indicator
+- SPEAKING indicator
+- Current AI mode
+- Active model
+- Active agent
+- System status
+- Microphone status
+- Connected device status
+- Current task status
+
+Sidebar:
+
+- Command Center
+- History
+- Memory
+- Tasks
+- Notes
+- Files
+- Agents
+- Skills
+- Studios
+- Projects
+- Devices
+- Automation
+- API Manager
+- Settings
+- Security Center
+
+Create dedicated dashboards and detailed views for every module.
+
+All buttons must perform real actions.
+
+All status indicators must display actual system information.
+
+---
+
+# 17. COMPLETE DASHBOARD
+
+Create a live system dashboard showing:
+
+- AUGUST Core status
+- Cloud AI status
+- Local AI status
+- Active provider
+- Active model
+- Provider health
+- Agent activity
+- Skill availability
+- Task execution
+- Windows Companion status
+- Connected devices
+- Voice engine status
+- API usage
+- Estimated API cost when available
+- Firestore connection status
+- System errors
+- Workflow activity
+- Memory status
+- Security alerts
+- Latest updates
+
+Do not use fabricated values.
+
+---
+
+# 18. API AND PLUGIN ARCHITECTURE
+
+Create a modular API manager.
+
+Features:
+
+- API registry
+- API connection setup
+- Secure API keys
+- Provider status
+- API health checks
+- Request history
+- Response handling
+- Retry policies
+- Rate-limit management
+- Usage monitoring
+- Provider fallback
+- Documentation
+- Integration testing
+
+Create an extensible plugin system.
+
+Every plugin needs:
+
+- Unique identifier
+- Name
+- Description
+- Version
+- Developer information
+- Permissions
+- Dependencies
+- Installation workflow
+- Uninstallation workflow
+- Compatibility checks
+- Security validation
+
+Do not claim that external services are integrated until real OAuth/API authorization and functional tests succeed.
+
+---
+
+# 19. DATABASE AND STORAGE
+
+Preserve existing Firebase Auth and Firestore.
+
+Organize existing data carefully into logical collections or equivalent existing structures.
+
+Recommended logical entities:
+
+- Users
+- UserSettings
+- Conversations
+- Messages
+- Memories
+- Knowledge
+- Projects
+- ProjectFiles
+- Agents
+- Skills
+- SkillVersions
+- Tasks
+- Workflows
+- WorkflowExecutions
+- Devices
+- DeviceConnections
+- APIProviders
+- PluginRegistry
+- AuditLogs
+- Notifications
+- UsageRecords
+- SystemSettings
+
+Requirements:
+
+- Validate Firestore security rules.
+- Apply user-based access boundaries.
+- Use server-side permission checks.
+- Avoid duplicate data.
+- Implement pagination.
+- Implement safe indexing.
+- Implement data validation.
+- Implement backup and restore procedures.
+- Document the data model.
+- Preserve existing stored user data.
+
+Do not store large files directly in Firestore when a suitable existing file-storage service is available. Preserve current storage integrations.
+
+---
+
+# 20. COMPLETE TESTING REQUIREMENTS
+
+Before marking a module complete, test it.
+
+Test categories:
+
+1. Build testing
+2. Type checking
+3. Unit testing
+4. Integration testing
+5. API testing
+6. Firebase testing
+7. Authentication testing
+8. Firestore permission testing
+9. Voice testing
+10. Windows Companion testing
+11. Python Agent testing
+12. Browser testing
+13. UI testing
+14. Skill execution testing
+15. Agent collaboration testing
+16. Workflow testing
+17. Error recovery testing
+18. Security testing
+19. Performance testing
+20. Regression testing
+
+For every feature, report:
+
+- Feature name
+- Files modified
+- Implementation status
+- Tests performed
+- Test results
+- Known limitations
+- Remaining dependencies
+- Bugs found
+
+Never state that the complete system is bug-free.
+
+---
+
+# 21. IMPLEMENTATION PHASES
+
+Do not attempt a massive one-shot rewrite.
+
+Implement in controlled phases.
+
+PHASE 1 — EXISTING PROJECT AUDIT
+
+Inspect and document the current system, create backups and prepare a dependency map.
+
+PHASE 2 — BUG FIXING
+
+Fix verified existing bugs while retaining all working features.
+
+PHASE 3 — CORE ARCHITECTURE
+
+Implement or upgrade the central AUGUST orchestrator.
+
+PHASE 4 — HYBRID INTELLIGENCE
+
+Connect model adapters, local AI, cloud AI, routing and fallback.
+
+PHASE 5 — MEMORY AND KNOWLEDGE
+
+Implement searchable memory, project context and knowledge management.
+
+PHASE 6 — AGENT NETWORK
+
+Implement specialist agents and supervisor orchestration.
+
+PHASE 7 — SKILL FACTORY
+
+Implement the skill registry, creation process, sandbox and testing.
+
+PHASE 8 — DEVELOPMENT STUDIOS
+
+Develop coding, debugging, API, database and testing workspaces.
+
+PHASE 9 — CREATIVE STUDIOS
+
+Develop 3D, 2D, 1D, image, video, audio and game workspaces.
+
+PHASE 10 — VOICE AND COMMUNICATION
+
+Improve voice interaction, multilingual support and calling integrations.
+
+PHASE 11 — DESKTOP AND MOBILE
+
+Upgrade Windows Companion and build supported mobile integrations.
+
+PHASE 12 — AUTOMATION
+
+Develop workflows, triggers, schedules and controlled execution.
+
+PHASE 13 — SECURITY
+
+Complete audit logging, credential management, permissions and security reviews.
+
+PHASE 14 — RELIABILITY
+
+Add recovery, monitoring, diagnostics, testing and backup verification.
+
+PHASE 15 — A–Z INTEGRATION
+
+Connect every completed skill family to the central orchestrator and unified interface.
+
+PHASE 16 — FINAL VALIDATION
+
+Run full regression testing and prepare a final implementation report.
+
+---
+
+# 22. DEVELOPMENT RULES
+
+Follow these rules throughout implementation:
+
+1. Preserve all existing working features.
+2. Preserve Firebase Authentication.
+3. Preserve Firestore.
+4. Preserve Gemini integration.
+5. Preserve existing Node.js architecture.
+6. Preserve the Windows Companion.
+7. Preserve the Python Windows Agent.
+8. Never expose API keys.
+9. Never hardcode secrets.
+10. Never fabricate working functionality.
+11. Never silently activate paid APIs.
+12. Never create fake status indicators.
+13. Never delete important user files without approval.
+14. Never run unsafe generated code directly on the host.
+15. Always create backups before important modifications.
+16. Always inspect existing code before editing it.
+17. Always show important code diffs.
+18. Always test changes.
+19. Always handle errors.
+20. Always document missing dependencies.
+21. Keep the architecture modular.
+22. Avoid unnecessary dependencies.
+23. Support graceful offline operation.
+24. Use provider adapters rather than hardcoded model dependencies.
+25. Keep the interface responsive.
+26. Keep all modules connected to shared permissions.
+27. Add new functionality without breaking existing functionality.
+28. Do not leave buttons as decorative placeholders.
+29. Do not hide failed integrations.
+30. Do not claim completion without evidence.
+
+---
+
+# 23. FINAL DELIVERY REQUIREMENTS
+
+When development is complete, deliver:
+
+1. Full architecture map.
+2. Updated source code.
+3. Complete A–Z skill registry.
+4. Agent registry.
+5. Studio modules.
+6. Hybrid provider system.
+7. API configuration documentation.
+8. Database documentation.
+9. Security documentation.
+10. Desktop Companion documentation.
+11. Installation guide.
+12. Configuration guide.
+13. Testing report.
+14. Known issues report.
+15. Missing API and hardware dependency report.
+16. Backup and recovery instructions.
+17. Complete list of implemented features.
+18. Complete list of planned features.
+19. Complete list of unavailable features.
+20. Final project change summary.
+
+The final report must distinguish:
+
+- FULLY IMPLEMENTED
+- PARTIALLY IMPLEMENTED
+- CONNECTED AND TESTED
+- WAITING FOR API KEY
+- WAITING FOR DEVICE PERMISSION
+- PLANNED
+- NOT SUPPORTED
+
+---
+
+# 24. START NOW
+
+Start by auditing my EXISTING project.
+
+Do not ask me to recreate the application.
+
+Do not replace my entire codebase.
+
+Do not remove working features.
+
+Do not start by creating a fake demonstration interface.
+
+First inspect the source code, identify the existing architecture, create backups and produce a real implementation plan.
+
+Then begin Phase 1 and Phase 2.
+
+After that, continue implementing the phases in order, using small, testable changes.
+
+If a phase is too large, divide it into smaller implementation tasks.
+
+After each task:
+
+- Report what was changed.
+- Show modified file names.
+- Show important diffs.
+- Run relevant tests.
+- Report failures honestly.
+- Fix regressions before proceeding.
+
+When external credentials or device access are missing, implement the integration interface safely and clearly mark the connection as pending.
+
+The final objective is to transform my existing AUGUST project into a complete, modular, expandable, secure and genuinely functional A–Z HYBRID AUTONOMOUS AI OPERATING SYSTEM.
+
+ONE BRAIN.
+MULTIPLE AI MODELS.
+MULTIPLE SPECIALIST AGENTS.
+DYNAMIC SKILL FACTORY.
+30 STUDIO WORKSPACES.
+26 A–Z CAPABILITY FAMILIES.
+CLOUD + LOCAL + HYBRID INTELLIGENCE.
+WEB + WINDOWS + MOBILE.
+ONE UNIFIED AUGUST ECOSYSTEM.
+
+BUILD IT PROPERLY. PRESERVE WHAT ALREADY WORKS. TEST EVERYTHING. NEVER FAKE COMPLETION.
+
+PROJECT NAME: AUGUST AI.

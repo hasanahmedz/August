@@ -406,7 +406,8 @@ service cloud.firestore {
           'creative',
           'workspace',
           'calling',
-          'workflow'
+          'workflow',
+          'app_hub'
         ]
         && data.status in ['EXECUTING', 'SCHEDULED', 'COMPLETED', 'FAILED', 'CANCELLED']
         && data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 1000
@@ -741,6 +742,201 @@ service cloud.firestore {
         && data.activeRole in ['planner', 'coder', 'debugger', 'designer', 'researcher']
         && data.stepCount is number && data.stepCount >= 1 && data.stepCount <= 50
         && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 1500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppPermissionsMap(perms) {
+      return perms is map
+        && perms.keys().hasAll([
+          'canReadMessages',
+          'canSendMessages',
+          'canMonitorNotifications',
+          'canLaunchAndControl'
+        ])
+        && perms.keys().hasOnly([
+          'canReadMessages',
+          'canSendMessages',
+          'canMonitorNotifications',
+          'canLaunchAndControl'
+        ])
+        && perms.canReadMessages is bool
+        && perms.canSendMessages is bool
+        && perms.canMonitorNotifications is bool
+        && perms.canLaunchAndControl is bool;
+    }
+
+    function isValidAppIntegration(data, userId, docAppId) {
+      return data.keys().hasAll([
+          'userId',
+          'appId',
+          'appName',
+          'category',
+          'authMethod',
+          'status',
+          'platformSupport',
+          'permissions',
+          'privacyMode',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'appId',
+          'appName',
+          'category',
+          'authMethod',
+          'status',
+          'accountLabel',
+          'platformSupport',
+          'permissions',
+          'privacyMode',
+          'desktopInstalled',
+          'androidPackage',
+          'lastVerifiedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.appId is string && data.appId.size() >= 1 && data.appId.size() <= 64
+        && data.appId.matches('^[a-z0-9_\\-]+$')
+        && data.appId == docAppId
+        && data.appName is string && data.appName.size() >= 1 && data.appName.size() <= 120
+        && data.category in ['messaging', 'media', 'productivity', 'social', 'browser_os', 'other']
+        && data.authMethod in ['oauth_popup', 'firebase_workspace', 'bot_token', 'desktop_bridge', 'browser_automation', 'android_intent']
+        && data.status in ['connected', 'disconnected', 'error', 'desktop_only']
+        && (!('accountLabel' in data) || (data.accountLabel is string && data.accountLabel.size() <= 140))
+        && data.platformSupport is list
+        && data.platformSupport.size() >= 1
+        && data.platformSupport.size() <= 3
+        && data.platformSupport.hasOnly(['web', 'windows', 'android'])
+        && isValidAppPermissionsMap(data.permissions)
+        && data.privacyMode in ['standard', 'redacted_previews', 'locked']
+        && (!('desktopInstalled' in data) || data.desktopInstalled is bool)
+        && (!('androidPackage' in data) || (data.androidPackage is string && data.androidPackage.size() <= 140))
+        && (!('lastVerifiedAt' in data) || (data.lastVerifiedAt is string && data.lastVerifiedAt.size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppNotification(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'appId',
+          'appName',
+          'sender',
+          'title',
+          'preview',
+          'sourcePlatform',
+          'status',
+          'redacted',
+          'receivedAt',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'appId',
+          'appName',
+          'sender',
+          'title',
+          'preview',
+          'sourcePlatform',
+          'status',
+          'redacted',
+          'receivedAt',
+          'createdAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.appId is string && data.appId.size() >= 1 && data.appId.size() <= 64
+        && data.appId.matches('^[a-z0-9_\\-]+$')
+        && data.appName is string && data.appName.size() >= 1 && data.appName.size() <= 120
+        && data.sender is string && data.sender.size() >= 1 && data.sender.size() <= 140
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.preview is string && data.preview.size() >= 1 && data.preview.size() <= 1000
+        && data.sourcePlatform in ['api', 'windows', 'android']
+        && data.status in ['unread', 'read', 'dismissed', 'replied']
+        && data.redacted is bool
+        && data.receivedAt is string && data.receivedAt.size() >= 1 && data.receivedAt.size() <= 64
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCompanionDevice(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'name',
+          'platform',
+          'status',
+          'installedAppsCount',
+          'notificationListenerEnabled',
+          'lastSeenAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'name',
+          'platform',
+          'status',
+          'installedAppsCount',
+          'notificationListenerEnabled',
+          'lastSeenAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.platform in ['windows', 'android']
+        && data.status in ['online', 'offline']
+        && data.installedAppsCount is number && data.installedAppsCount >= 0 && data.installedAppsCount <= 5000
+        && data.notificationListenerEnabled is bool
+        && data.lastSeenAt is string && data.lastSeenAt.size() >= 1 && data.lastSeenAt.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDeviceCommand(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'targetPlatform',
+          'deviceId',
+          'appId',
+          'commandType',
+          'payloadSummary',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'targetPlatform',
+          'deviceId',
+          'appId',
+          'commandType',
+          'payloadSummary',
+          'deepLinkUri',
+          'status',
+          'resultNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.targetPlatform in ['windows', 'android']
+        && isValidId(data.deviceId)
+        && data.appId is string && data.appId.size() >= 1 && data.appId.size() <= 64
+        && data.appId.matches('^[a-z0-9_\\-]+$')
+        && data.commandType in ['open_app', 'media_control', 'send_message', 'reply_notification', 'focus_window']
+        && data.payloadSummary is string && data.payloadSummary.size() >= 1 && data.payloadSummary.size() <= 600
+        && (!('deepLinkUri' in data) || (data.deepLinkUri is string && data.deepLinkUri.size() <= 400))
+        && data.status in ['queued', 'executing', 'completed', 'failed']
+        && (!('resultNote' in data) || (data.resultNote is string && data.resultNote.size() <= 400))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -1167,6 +1363,110 @@ service cloud.firestore {
             'updatedAt'
           ]);
         allow delete: if isOwner(userId) && isValidId(runId);
+      }
+
+      match /appIntegrations/{appId} {
+        allow get: if isOwner(userId) && isValidId(appId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(appId)
+          && isValidAppIntegration(incoming(), userId, appId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(appId)
+          && isValidAppIntegration(incoming(), userId, appId)
+          && incoming().userId == existing().userId
+          && incoming().appId == existing().appId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'appName',
+            'authMethod',
+            'status',
+            'accountLabel',
+            'platformSupport',
+            'permissions',
+            'privacyMode',
+            'desktopInstalled',
+            'androidPackage',
+            'lastVerifiedAt',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(appId);
+      }
+
+      match /appNotifications/{notificationId} {
+        allow get: if isOwner(userId) && isValidId(notificationId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(notificationId)
+          && isValidAppNotification(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(notificationId)
+          && isValidAppNotification(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().appId == existing().appId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status',
+            'redacted',
+            'preview'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(notificationId);
+      }
+
+      match /devices/{deviceId} {
+        allow get: if isOwner(userId) && isValidId(deviceId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(deviceId)
+          && isValidCompanionDevice(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(deviceId)
+          && isValidCompanionDevice(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().platform == existing().platform
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name',
+            'status',
+            'installedAppsCount',
+            'notificationListenerEnabled',
+            'lastSeenAt',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(deviceId);
+      }
+
+      match /deviceCommands/{commandId} {
+        allow get: if isOwner(userId) && isValidId(commandId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(commandId)
+          && isValidDeviceCommand(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId)/devices/$(incoming().deviceId));
+        allow update: if isOwner(userId)
+          && isValidId(commandId)
+          && isValidDeviceCommand(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().deviceId == existing().deviceId
+          && incoming().targetPlatform == existing().targetPlatform
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && existing().status in ['queued', 'executing']
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status',
+            'resultNote',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(commandId);
       }
     }
   }

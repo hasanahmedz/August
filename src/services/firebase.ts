@@ -11,27 +11,37 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocFromServer,
   getFirestore,
+  initializeFirestore,
+  memoryLocalCache,
   onSnapshot,
   orderBy,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   query,
   serverTimestamp,
   setDoc,
   Timestamp,
   updateDoc,
   writeBatch,
+  type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import type {
   AiMode,
+  AppIntegrationRecord,
+  AppNotificationEntry,
   AutomationWorkflow,
   BugFixReport,
   CallLogEntry,
+  CompanionDeviceRecord,
   ConnectedIntegrationItem,
   ContactEntry,
   CreativeAssetEntry,
+  DeviceCommandRecord,
   EnvironmentState,
   ExecutionLogEntry,
   GeminiVoiceName,
@@ -51,9 +61,67 @@ import type {
   VoiceMood,
 } from '../types/assistant';
 
+export const REQUIRED_FIRESTORE_DATABASE_ID =
+  'ai-studio-jarvisblueprintl-c712cbc3-081e-465c-85da-1ce491f6e819';
+
 const app = initializeApp(firebaseConfig);
-const optionalDatabaseId = (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;
-export const db = optionalDatabaseId ? getFirestore(app, optionalDatabaseId) : getFirestore(app);
+const configuredDatabaseId = String(
+  (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId || ''
+).trim();
+
+if (!configuredDatabaseId || configuredDatabaseId === '(default)') {
+  throw new Error(
+    `Firestore database configuration error: expected named database "${REQUIRED_FIRESTORE_DATABASE_ID}", never "(default)".`
+  );
+}
+
+let activePersistenceMode: 'indexeddb-multi-tab' | 'indexeddb-single-tab' | 'memory' = 'memory';
+let resolvedDb: Firestore;
+
+if (typeof window !== 'undefined' && 'indexedDB' in window) {
+  try {
+    resolvedDb = initializeFirestore(
+      app,
+      {
+        experimentalAutoDetectLongPolling: true,
+        localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+      },
+      configuredDatabaseId
+    );
+    activePersistenceMode = 'indexeddb-multi-tab';
+  } catch {
+    try {
+      resolvedDb = initializeFirestore(
+        app,
+        {
+          experimentalAutoDetectLongPolling: true,
+          localCache: persistentLocalCache(),
+        },
+        configuredDatabaseId
+      );
+      activePersistenceMode = 'indexeddb-single-tab';
+    } catch {
+      resolvedDb = getFirestore(app, configuredDatabaseId);
+      activePersistenceMode = 'indexeddb-single-tab';
+    }
+  }
+} else {
+  try {
+    resolvedDb = initializeFirestore(
+      app,
+      {
+        experimentalAutoDetectLongPolling: true,
+        localCache: memoryLocalCache(),
+      },
+      configuredDatabaseId
+    );
+  } catch {
+    resolvedDb = getFirestore(app, configuredDatabaseId);
+  }
+  activePersistenceMode = 'memory';
+}
+
+export const db = resolvedDb;
 export const auth = getAuth(app);
 
 export const WORKSPACE_SCOPES = [
@@ -135,25 +203,237 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+export interface FirestoreConnectionState {
+  status: 'checking' | 'connected' | 'offline';
+  message?: string;
+  checkedAt: string;
+}
+
+let currentFirestoreConnection: FirestoreConnectionState = {
+  status: 'checking',
+  checkedAt: new Date().toISOString(),
+};
+const firestoreConnectionListeners = new Set<(state: FirestoreConnectionState) => void>();
+
+function updateFirestoreConnectionState(next: FirestoreConnectionState) {
+  currentFirestoreConnection = next;
+  for (const listener of firestoreConnectionListeners) {
+    listener(next);
+  }
+}
+
+export function subscribeFirestoreConnection(
+  cb: (state: FirestoreConnectionState) => void
+): () => void {
+  firestoreConnectionListeners.add(cb);
+  cb(currentFirestoreConnection);
+  return () => {
+    firestoreConnectionListeners.delete(cb);
+  };
+}
+
 export async function testFirestoreConnection(): Promise<{
   reachable: boolean;
   error?: string;
 }> {
+  updateFirestoreConnectionState({
+    status: 'checking',
+    checkedAt: new Date().toISOString(),
+  });
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
+    updateFirestoreConnectionState({
+      status: 'connected',
+      checkedAt: new Date().toISOString(),
+    });
     return { reachable: true };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
-    if (msg.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-      return { reachable: false, error: 'Firestore client appears offline.' };
+    const lower = msg.toLowerCase();
+    const isOfflineOrConfigError =
+      lower.includes('the client is offline') ||
+      lower.includes('unavailable') ||
+      lower.includes('failed to get document') ||
+      lower.includes('permission denied on the service');
+
+    if (isOfflineOrConfigError) {
+      const reason =
+        'Cloud Firestore is temporarily unreachable. J.A.R.V.I.S. is running in local storage mode.';
+      console.warn(reason, msg);
+      updateFirestoreConnectionState({
+        status: 'offline',
+        message: reason,
+        checkedAt: new Date().toISOString(),
+      });
+      return { reachable: false, error: reason };
     }
-    // Permission denied on default-deny test doc confirms server reachability
+
+    // Standard security-rules PERMISSION_DENIED on default-deny test doc confirms live server reachability
+    updateFirestoreConnectionState({
+      status: 'connected',
+      checkedAt: new Date().toISOString(),
+    });
     return { reachable: true };
   }
 }
 
 void testFirestoreConnection();
+
+export interface FirestoreDiagnosticStep {
+  ok: boolean;
+  latencyMs: number;
+  detail: string;
+}
+
+export interface FirestoreDiagnosticResult {
+  projectId: string;
+  databaseId: string;
+  authSignedIn: boolean;
+  authUid: string | null;
+  emailVerified: boolean;
+  reachability: FirestoreDiagnosticStep;
+  writeTest?: FirestoreDiagnosticStep;
+  readTest?: FirestoreDiagnosticStep;
+  cleanupTest?: FirestoreDiagnosticStep;
+  checkedAt: string;
+}
+
+export function getFirebaseConfigSummary(): {
+  projectId: string;
+  databaseId: string;
+  persistenceMode: 'indexeddb-multi-tab' | 'indexeddb-single-tab' | 'memory';
+} {
+  return {
+    projectId: firebaseConfig.projectId,
+    databaseId: configuredDatabaseId,
+    persistenceMode: activePersistenceMode,
+  };
+}
+
+export async function runFirestoreDiagnosticSuite(): Promise<FirestoreDiagnosticResult> {
+  const summary = getFirebaseConfigSummary();
+  const currentUser = auth.currentUser;
+  const uid = currentUser?.uid || null;
+  const emailVerified = Boolean(currentUser?.emailVerified);
+
+  const probeStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const reachRes = await testFirestoreConnection();
+  const probeLatency = Math.round(
+    (typeof performance !== 'undefined' ? performance.now() : Date.now()) - probeStart
+  );
+
+  const result: FirestoreDiagnosticResult = {
+    projectId: summary.projectId,
+    databaseId: summary.databaseId,
+    authSignedIn: Boolean(uid),
+    authUid: uid,
+    emailVerified,
+    reachability: {
+      ok: reachRes.reachable,
+      latencyMs: probeLatency,
+      detail: reachRes.reachable
+        ? `Live Firestore database "${summary.databaseId}" responded (security rules active).`
+        : reachRes.error || 'Firestore server could not be reached.',
+    },
+    checkedAt: new Date().toISOString(),
+  };
+
+  if (!reachRes.reachable || !uid) {
+    return result;
+  }
+
+  const probeId = `diag_probe_${Date.now()}`;
+  const probePath = `users/${uid}/auditLogs/${probeId}`;
+  const probeRef = doc(db, 'users', uid, 'auditLogs', probeId);
+
+  const wStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  try {
+    try {
+      await setDoc(probeRef, {
+        userId: uid,
+        command: 'firestore_connectivity_probe',
+        intent: 'diagnostics',
+        source: 'local',
+        status: 'COMPLETED',
+        detail: 'Official Firebase SDK write/read verification probe.',
+        verified: true,
+        createdAt: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, probePath);
+    }
+    result.writeTest = {
+      ok: true,
+      latencyMs: Math.round(
+        (typeof performance !== 'undefined' ? performance.now() : Date.now()) - wStart
+      ),
+      detail: `Created ephemeral document at ${probePath}.`,
+    };
+  } catch (err) {
+    result.writeTest = {
+      ok: false,
+      latencyMs: Math.round(
+        (typeof performance !== 'undefined' ? performance.now() : Date.now()) - wStart
+      ),
+      detail: err instanceof Error ? err.message : 'Write probe failed.',
+    };
+    return result;
+  }
+
+  const rStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  try {
+    let exists = false;
+    try {
+      const snap = await getDocFromServer(probeRef);
+      exists = snap.exists() && snap.data()?.command === 'firestore_connectivity_probe';
+    } catch (err) {
+      handleFirestoreError(err, OperationType.GET, probePath);
+    }
+    result.readTest = {
+      ok: exists,
+      latencyMs: Math.round(
+        (typeof performance !== 'undefined' ? performance.now() : Date.now()) - rStart
+      ),
+      detail: exists
+        ? 'Server read verified matching document payload.'
+        : 'Server read completed but probe payload did not match.',
+    };
+  } catch (err) {
+    result.readTest = {
+      ok: false,
+      latencyMs: Math.round(
+        (typeof performance !== 'undefined' ? performance.now() : Date.now()) - rStart
+      ),
+      detail: err instanceof Error ? err.message : 'Server read probe failed.',
+    };
+  }
+
+  const cStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  try {
+    try {
+      await deleteDoc(probeRef);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, probePath);
+    }
+    result.cleanupTest = {
+      ok: true,
+      latencyMs: Math.round(
+        (typeof performance !== 'undefined' ? performance.now() : Date.now()) - cStart
+      ),
+      detail: 'Deleted ephemeral verification probe cleanly.',
+    };
+  } catch (err) {
+    result.cleanupTest = {
+      ok: false,
+      latencyMs: Math.round(
+        (typeof performance !== 'undefined' ? performance.now() : Date.now()) - cStart
+      ),
+      detail: err instanceof Error ? err.message : 'Cleanup delete failed.',
+    };
+  }
+
+  return result;
+}
 
 export function subscribeToAuth(callback: (user: User | null) => void): Unsubscribe {
   return onAuthStateChanged(auth, (user) => {
@@ -1696,6 +1976,364 @@ export function subscribeUserStudioCollections(
         updatedAt: timestampToIso(d.updatedAt),
       }),
       callbacks.onAgentRuns
+    ),
+  ];
+
+  return () => {
+    for (const unsub of unsubs) unsub();
+  };
+}
+
+function sanitizeAppSlug(rawId: string): string {
+  const cleaned = rawId.toLowerCase().replace(/[^a-z0-9_-]/g, '_').slice(0, 64);
+  return cleaned || `app_${Date.now()}`;
+}
+
+export async function saveCloudAppIntegration(
+  uid: string,
+  record: AppIntegrationRecord
+): Promise<void> {
+  const safeUid = sanitizeId(uid);
+  const safeAppId = sanitizeAppSlug(record.appId);
+  const path = `users/${safeUid}/appIntegrations/${safeAppId}`;
+  const ref = doc(db, 'users', safeUid, 'appIntegrations', safeAppId);
+
+  const platforms = (record.platformSupport || ['web'])
+    .filter((p): p is 'web' | 'windows' | 'android' => p === 'web' || p === 'windows' || p === 'android')
+    .slice(0, 3);
+  if (platforms.length === 0) platforms.push('web');
+
+  const permissions = {
+    canReadMessages: Boolean(record.permissions?.canReadMessages),
+    canSendMessages: Boolean(record.permissions?.canSendMessages),
+    canMonitorNotifications: Boolean(record.permissions?.canMonitorNotifications),
+    canLaunchAndControl: Boolean(record.permissions?.canLaunchAndControl),
+  };
+
+  const optionalFields: Record<string, unknown> = {};
+  if (typeof record.accountLabel === 'string' && record.accountLabel.trim()) {
+    optionalFields.accountLabel = record.accountLabel.trim().slice(0, 140);
+  }
+  if (typeof record.desktopInstalled === 'boolean') {
+    optionalFields.desktopInstalled = record.desktopInstalled;
+  }
+  if (typeof record.androidPackage === 'string' && record.androidPackage.trim()) {
+    optionalFields.androidPackage = record.androidPackage.trim().slice(0, 140);
+  }
+  if (typeof record.lastVerifiedAt === 'string' && record.lastVerifiedAt.trim()) {
+    optionalFields.lastVerifiedAt = record.lastVerifiedAt.trim().slice(0, 64);
+  }
+
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, {
+        appName: (record.appName || safeAppId).slice(0, 120),
+        authMethod: record.authMethod,
+        status: record.status,
+        platformSupport: platforms,
+        permissions,
+        privacyMode: record.privacyMode || 'standard',
+        ...optionalFields,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        userId: safeUid,
+        appId: safeAppId,
+        appName: (record.appName || safeAppId).slice(0, 120),
+        category: record.category || 'other',
+        authMethod: record.authMethod,
+        status: record.status,
+        platformSupport: platforms,
+        permissions,
+        privacyMode: record.privacyMode || 'standard',
+        ...optionalFields,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteCloudAppIntegration(uid: string, appId: string): Promise<void> {
+  const safeUid = sanitizeId(uid);
+  const safeAppId = sanitizeAppSlug(appId);
+  const path = `users/${safeUid}/appIntegrations/${safeAppId}`;
+  try {
+    await deleteDoc(doc(db, 'users', safeUid, 'appIntegrations', safeAppId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function saveCloudAppNotification(
+  uid: string,
+  entry: AppNotificationEntry
+): Promise<void> {
+  const safeUid = sanitizeId(uid);
+  const safeId = sanitizeId(entry.id);
+  const safeAppId = sanitizeAppSlug(entry.appId);
+  const path = `users/${safeUid}/appNotifications/${safeId}`;
+  try {
+    await setDoc(doc(db, 'users', safeUid, 'appNotifications', safeId), {
+      userId: safeUid,
+      appId: safeAppId,
+      appName: (entry.appName || safeAppId).slice(0, 120),
+      sender: (entry.sender || 'Unknown').slice(0, 140),
+      title: (entry.title || 'Notification').slice(0, 200),
+      preview: (entry.preview || '[No preview]').slice(0, 1000),
+      sourcePlatform: entry.sourcePlatform || 'windows',
+      status: entry.status || 'unread',
+      redacted: Boolean(entry.redacted),
+      receivedAt: (entry.receivedAt || new Date().toISOString()).slice(0, 64),
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateCloudAppNotificationStatus(
+  uid: string,
+  notificationId: string,
+  updates: { status: AppNotificationEntry['status']; redacted?: boolean; preview?: string }
+): Promise<void> {
+  const safeUid = sanitizeId(uid);
+  const safeId = sanitizeId(notificationId);
+  const path = `users/${safeUid}/appNotifications/${safeId}`;
+  const payload: Record<string, unknown> = { status: updates.status };
+  if (typeof updates.redacted === 'boolean') payload.redacted = updates.redacted;
+  if (typeof updates.preview === 'string' && updates.preview.trim()) {
+    payload.preview = updates.preview.trim().slice(0, 1000);
+  }
+  try {
+    await updateDoc(doc(db, 'users', safeUid, 'appNotifications', safeId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteCloudAppNotification(uid: string, notificationId: string): Promise<void> {
+  const safeUid = sanitizeId(uid);
+  const safeId = sanitizeId(notificationId);
+  const path = `users/${safeUid}/appNotifications/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'users', safeUid, 'appNotifications', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function saveCloudCompanionDevice(
+  uid: string,
+  device: CompanionDeviceRecord
+): Promise<void> {
+  const safeUid = sanitizeId(uid);
+  const safeId = sanitizeId(device.id);
+  const path = `users/${safeUid}/devices/${safeId}`;
+  const ref = doc(db, 'users', safeUid, 'devices', safeId);
+  try {
+    const snap = await getDoc(ref);
+    const common = {
+      name: (device.name || 'Device').slice(0, 120),
+      status: device.status || 'online',
+      installedAppsCount: Math.max(0, Math.min(5000, Math.round(device.installedAppsCount || 0))),
+      notificationListenerEnabled: Boolean(device.notificationListenerEnabled),
+      lastSeenAt: (device.lastSeenAt || new Date().toISOString()).slice(0, 64),
+      updatedAt: serverTimestamp(),
+    };
+    if (snap.exists()) {
+      await updateDoc(ref, common);
+    } else {
+      await setDoc(ref, {
+        userId: safeUid,
+        platform: device.platform || 'windows',
+        ...common,
+        createdAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function saveCloudDeviceCommand(
+  uid: string,
+  cmd: DeviceCommandRecord
+): Promise<void> {
+  const safeUid = sanitizeId(uid);
+  const safeId = sanitizeId(cmd.id);
+  const safeDeviceId = sanitizeId(cmd.deviceId);
+  const safeAppId = sanitizeAppSlug(cmd.appId);
+  const path = `users/${safeUid}/deviceCommands/${safeId}`;
+  const payload: Record<string, unknown> = {
+    userId: safeUid,
+    targetPlatform: cmd.targetPlatform || 'android',
+    deviceId: safeDeviceId,
+    appId: safeAppId,
+    commandType: cmd.commandType || 'open_app',
+    payloadSummary: (cmd.payloadSummary || 'Execute app command').slice(0, 600),
+    status: cmd.status || 'queued',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof cmd.deepLinkUri === 'string' && cmd.deepLinkUri.trim()) {
+    payload.deepLinkUri = cmd.deepLinkUri.trim().slice(0, 400);
+  }
+  if (typeof cmd.resultNote === 'string' && cmd.resultNote.trim()) {
+    payload.resultNote = cmd.resultNote.trim().slice(0, 400);
+  }
+  try {
+    await setDoc(doc(db, 'users', safeUid, 'deviceCommands', safeId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateCloudDeviceCommandStatus(
+  uid: string,
+  commandId: string,
+  status: DeviceCommandRecord['status'],
+  resultNote?: string
+): Promise<void> {
+  const safeUid = sanitizeId(uid);
+  const safeId = sanitizeId(commandId);
+  const path = `users/${safeUid}/deviceCommands/${safeId}`;
+  const payload: Record<string, unknown> = {
+    status,
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof resultNote === 'string' && resultNote.trim()) {
+    payload.resultNote = resultNote.trim().slice(0, 400);
+  }
+  try {
+    await updateDoc(doc(db, 'users', safeUid, 'deviceCommands', safeId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export function subscribeUserAppHubCollections(
+  uid: string,
+  callbacks: {
+    onAppIntegrations: (items: AppIntegrationRecord[]) => void;
+    onAppNotifications: (items: AppNotificationEntry[]) => void;
+    onDevices: (items: CompanionDeviceRecord[]) => void;
+    onDeviceCommands: (items: DeviceCommandRecord[]) => void;
+    onError: (err: Error) => void;
+  }
+): () => void {
+  const safeUid = sanitizeId(uid);
+
+  const sub = <T>(
+    colName: string,
+    orderField: string,
+    mapDoc: (id: string, data: Record<string, unknown>) => T,
+    emit: (items: T[]) => void
+  ) =>
+    onSnapshot(
+      query(collection(db, 'users', safeUid, colName), orderBy(orderField, 'desc')),
+      (snap) => emit(snap.docs.map((d) => mapDoc(d.id, d.data() as Record<string, unknown>))),
+      (err) => {
+        try {
+          handleFirestoreError(err, OperationType.LIST, `users/${safeUid}/${colName}`);
+        } catch (wrapped) {
+          callbacks.onError(wrapped as Error);
+        }
+      }
+    );
+
+  const unsubs = [
+    sub<AppIntegrationRecord>(
+      'appIntegrations',
+      'updatedAt',
+      (id, d) => {
+        const rawPerms = (d.permissions || {}) as Record<string, unknown>;
+        return {
+          id,
+          appId: String(d.appId || id),
+          userId: safeUid,
+          appName: String(d.appName || id),
+          category: (d.category as AppIntegrationRecord['category']) || 'other',
+          authMethod: (d.authMethod as AppIntegrationRecord['authMethod']) || 'desktop_bridge',
+          status: (d.status as AppIntegrationRecord['status']) || 'disconnected',
+          accountLabel: typeof d.accountLabel === 'string' ? d.accountLabel : undefined,
+          platformSupport: Array.isArray(d.platformSupport)
+            ? (d.platformSupport as AppIntegrationRecord['platformSupport'])
+            : ['web'],
+          permissions: {
+            canReadMessages: Boolean(rawPerms.canReadMessages),
+            canSendMessages: Boolean(rawPerms.canSendMessages),
+            canMonitorNotifications: Boolean(rawPerms.canMonitorNotifications),
+            canLaunchAndControl: Boolean(rawPerms.canLaunchAndControl ?? true),
+          },
+          privacyMode: (d.privacyMode as AppIntegrationRecord['privacyMode']) || 'standard',
+          desktopInstalled: typeof d.desktopInstalled === 'boolean' ? d.desktopInstalled : undefined,
+          androidPackage: typeof d.androidPackage === 'string' ? d.androidPackage : undefined,
+          lastVerifiedAt: typeof d.lastVerifiedAt === 'string' ? d.lastVerifiedAt : undefined,
+          createdAt: timestampToIso(d.createdAt),
+          updatedAt: timestampToIso(d.updatedAt),
+        };
+      },
+      callbacks.onAppIntegrations
+    ),
+    sub<AppNotificationEntry>(
+      'appNotifications',
+      'createdAt',
+      (id, d) => ({
+        id,
+        userId: safeUid,
+        appId: String(d.appId || ''),
+        appName: String(d.appName || ''),
+        sender: String(d.sender || ''),
+        title: String(d.title || ''),
+        preview: String(d.preview || ''),
+        sourcePlatform: (d.sourcePlatform as AppNotificationEntry['sourcePlatform']) || 'windows',
+        status: (d.status as AppNotificationEntry['status']) || 'unread',
+        redacted: Boolean(d.redacted),
+        receivedAt: String(d.receivedAt || timestampToIso(d.createdAt)),
+        createdAt: timestampToIso(d.createdAt),
+      }),
+      callbacks.onAppNotifications
+    ),
+    sub<CompanionDeviceRecord>(
+      'devices',
+      'updatedAt',
+      (id, d) => ({
+        id,
+        userId: safeUid,
+        name: String(d.name || 'Device'),
+        platform: (d.platform as CompanionDeviceRecord['platform']) || 'windows',
+        status: (d.status as CompanionDeviceRecord['status']) || 'offline',
+        installedAppsCount: Number(d.installedAppsCount || 0),
+        notificationListenerEnabled: Boolean(d.notificationListenerEnabled),
+        lastSeenAt: String(d.lastSeenAt || timestampToIso(d.updatedAt)),
+        createdAt: timestampToIso(d.createdAt),
+        updatedAt: timestampToIso(d.updatedAt),
+      }),
+      callbacks.onDevices
+    ),
+    sub<DeviceCommandRecord>(
+      'deviceCommands',
+      'createdAt',
+      (id, d) => ({
+        id,
+        userId: safeUid,
+        targetPlatform: (d.targetPlatform as DeviceCommandRecord['targetPlatform']) || 'android',
+        deviceId: String(d.deviceId || ''),
+        appId: String(d.appId || ''),
+        commandType: (d.commandType as DeviceCommandRecord['commandType']) || 'open_app',
+        payloadSummary: String(d.payloadSummary || ''),
+        deepLinkUri: typeof d.deepLinkUri === 'string' ? d.deepLinkUri : undefined,
+        status: (d.status as DeviceCommandRecord['status']) || 'queued',
+        resultNote: typeof d.resultNote === 'string' ? d.resultNote : undefined,
+        createdAt: timestampToIso(d.createdAt),
+        updatedAt: timestampToIso(d.updatedAt),
+      }),
+      callbacks.onDeviceCommands
     ),
   ];
 

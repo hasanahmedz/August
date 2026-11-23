@@ -142,7 +142,38 @@ export type ParsedLocalCommand =
   | {
       type: 'studio_switch';
       studio: StudioHubId;
-      subTab?: '3d' | '2d' | '1d' | 'dev' | 'bugfix' | 'skills' | 'agents' | 'workflows' | 'workspace' | 'calls';
+      subTab?:
+        | '3d'
+        | '2d'
+        | '1d'
+        | 'dev'
+        | 'bugfix'
+        | 'skills'
+        | 'agents'
+        | 'workflows'
+        | 'workspace'
+        | 'calls'
+        | 'catalog'
+        | 'notifications'
+        | 'devices'
+        | 'public_apis';
+    }
+  | {
+      type: 'app_hub_command';
+      action:
+        | 'connect'
+        | 'disconnect'
+        | 'read_notifications'
+        | 'toggle_notifications'
+        | 'privacy_mode'
+        | 'send_message';
+      appId?: string;
+      appName?: string;
+      enabled?: boolean;
+      privacyMode?: 'standard' | 'redacted_previews' | 'locked';
+      recipient?: string;
+      text?: string;
+      requiresConfirmation?: boolean;
     }
   | {
       type: 'outgoing_call';
@@ -334,6 +365,21 @@ export function resolveWebTarget(
       keys: ['whatsapp', 'whats app'],
       name: 'WhatsApp Web',
       baseUrl: 'https://web.whatsapp.com',
+    },
+    {
+      keys: ['telegram'],
+      name: 'Telegram Web',
+      baseUrl: 'https://web.telegram.org',
+    },
+    {
+      keys: ['messenger'],
+      name: 'Messenger',
+      baseUrl: 'https://www.messenger.com',
+    },
+    {
+      keys: ['slack'],
+      name: 'Slack',
+      baseUrl: 'https://app.slack.com',
     },
     {
       keys: ['amazon'],
@@ -582,12 +628,37 @@ const DESKTOP_APPS: Array<{ pattern: RegExp; appName: string; label: string }> =
   { pattern: /\b(?:blender)\b/i, appName: 'blender', label: 'Blender' },
   { pattern: /\b(?:telegram)\b/i, appName: 'telegram', label: 'Telegram' },
   { pattern: /\b(?:whatsapp(?:\s+desktop)?)\b/i, appName: 'whatsapp', label: 'WhatsApp' },
+  { pattern: /\b(?:messenger(?:\s+app)?)\b/i, appName: 'messenger', label: 'Messenger' },
   { pattern: /\b(?:brave(?:\s+browser)?)\b/i, appName: 'brave', label: 'Brave' },
   { pattern: /\b(?:microsoft\s+word|ms\s+word)\b/i, appName: 'word', label: 'Microsoft Word' },
   { pattern: /\b(?:microsoft\s+excel|ms\s+excel)\b/i, appName: 'excel', label: 'Microsoft Excel' },
   { pattern: /\b(?:task\s+manager)\b/i, appName: 'taskmgr', label: 'Task Manager' },
   { pattern: /\b(?:windows\s+settings|pc\s+settings)\b/i, appName: 'settings', label: 'Windows Settings' },
 ];
+
+const HUB_APP_ALIASES: Array<{ pattern: RegExp; appId: string; appName: string }> = [
+  { pattern: /\bgoogle\s+workspace\b|\bworkspace\b/i, appId: 'google_workspace', appName: 'Google Workspace' },
+  { pattern: /\bwhatsapp\b/i, appId: 'whatsapp', appName: 'WhatsApp' },
+  { pattern: /\btelegram\b/i, appId: 'telegram', appName: 'Telegram' },
+  { pattern: /\bdiscord\b/i, appId: 'discord', appName: 'Discord' },
+  { pattern: /\bspotify\b/i, appId: 'spotify', appName: 'Spotify' },
+  { pattern: /\byoutube\b/i, appId: 'youtube', appName: 'YouTube' },
+  { pattern: /\binstagram\b|\binsta\b/i, appId: 'instagram', appName: 'Instagram' },
+  { pattern: /\bfacebook\b|\bfb\b/i, appId: 'facebook', appName: 'Facebook' },
+  { pattern: /\bmessenger\b/i, appId: 'messenger', appName: 'Messenger' },
+  { pattern: /\bchrome\b/i, appId: 'chrome', appName: 'Chrome' },
+  { pattern: /\bslack\b/i, appId: 'slack', appName: 'Slack' },
+  { pattern: /\b(?:vs\s*code|vscode|visual\s+studio\s+code)\b/i, appId: 'vscode', appName: 'VS Code' },
+];
+
+function matchHubApp(text: string): { appId: string; appName: string } | null {
+  for (const entry of HUB_APP_ALIASES) {
+    if (entry.pattern.test(text)) {
+      return { appId: entry.appId, appName: entry.appName };
+    }
+  }
+  return null;
+}
 
 export function parseLocalCommand(rawText: string, now = new Date()): ParsedLocalCommand | null {
   if (isStopSpeakingCommand(rawText)) {
@@ -779,12 +850,120 @@ export function parseLocalCommand(rawText: string, now = new Date()): ParsedLoca
     return { type: 'call_command', action: 'dnd_off' };
   }
 
+  // 3b-alpha. App Integration Hub commands (read notifications, connect/disconnect, privacy, send message)
+  const readNotifMatch = cleaned.match(
+    /^(?:please\s+)?(?:read|check|show|get|list)\s+(?:my\s+|recent\s+|new\s+|unread\s+)?(?:(.+?)\s+)?notifications?[.!?]*$/i
+  );
+  if (readNotifMatch) {
+    const app = readNotifMatch[1] ? matchHubApp(readNotifMatch[1]) : null;
+    return {
+      type: 'app_hub_command',
+      action: 'read_notifications',
+      appId: app?.appId,
+      appName: app?.appName,
+    };
+  }
+
+  const toggleNotifMatch = cleaned.match(
+    /^(?:please\s+)?(pause|mute|disable|stop|resume|unmute|enable)\s+(?:(.+?)\s+)?notifications?(?:\s+(?:for|on)\s+(.+?))?[.!?]*$/i
+  );
+  if (toggleNotifMatch) {
+    const verb = toggleNotifMatch[1].toLowerCase();
+    const enable = verb === 'resume' || verb === 'unmute' || verb === 'enable';
+    const app = matchHubApp(`${toggleNotifMatch[2] || ''} ${toggleNotifMatch[3] || ''}`);
+    if (app) {
+      return {
+        type: 'app_hub_command',
+        action: 'toggle_notifications',
+        appId: app.appId,
+        appName: app.appName,
+        enabled: enable,
+      };
+    }
+  }
+
+  const privacyMatch = cleaned.match(
+    /^(?:please\s+)?(lock|unlock|redact)\s+(?:the\s+)?(.+?)(?:\s+notifications?|\s+app)?[.!?]*$/i
+  );
+  if (privacyMatch) {
+    const app = matchHubApp(privacyMatch[2]);
+    if (app) {
+      const modeVerb = privacyMatch[1].toLowerCase();
+      return {
+        type: 'app_hub_command',
+        action: 'privacy_mode',
+        appId: app.appId,
+        appName: app.appName,
+        privacyMode:
+          modeVerb === 'lock'
+            ? 'locked'
+            : modeVerb === 'redact'
+            ? 'redacted_previews'
+            : 'standard',
+      };
+    }
+  }
+
+  const connectAppMatch = cleaned.match(
+    /^(?:please\s+)?(connect|disconnect|unlink)\s+(?:my\s+)?(.+?)(?:\s+app|\s+account)?[.!?]*$/i
+  );
+  if (connectAppMatch) {
+    const app = matchHubApp(connectAppMatch[2]);
+    if (app) {
+      return {
+        type: 'app_hub_command',
+        action: connectAppMatch[1].toLowerCase() === 'connect' ? 'connect' : 'disconnect',
+        appId: app.appId,
+        appName: app.appName,
+      };
+    }
+  }
+
+  const sendMsgOnAppMatch = cleaned.match(
+    /^(?:please\s+)?(?:message|text|dm|send\s+(?:a\s+)?message\s+to)\s+(.+?)\s+(?:on|via)\s+([a-z0-9\s]+?)\s+(?:saying|that|:)\s+(.+)$/i
+  );
+  if (sendMsgOnAppMatch) {
+    const app = matchHubApp(sendMsgOnAppMatch[2]);
+    if (app) {
+      return {
+        type: 'app_hub_command',
+        action: 'send_message',
+        appId: app.appId,
+        appName: app.appName,
+        recipient: sendMsgOnAppMatch[1].trim(),
+        text: sendMsgOnAppMatch[3].trim(),
+        requiresConfirmation: true,
+      };
+    }
+  }
+
+  const sendOnAppFirstMatch = cleaned.match(
+    /^(?:please\s+)?send\s+(?:a\s+)?([a-z0-9\s]+?)\s+message\s+to\s+(.+?)\s+(?:saying|that|:)\s+(.+)$/i
+  );
+  if (sendOnAppFirstMatch) {
+    const app = matchHubApp(sendOnAppFirstMatch[1]);
+    if (app) {
+      return {
+        type: 'app_hub_command',
+        action: 'send_message',
+        appId: app.appId,
+        appName: app.appName,
+        recipient: sendOnAppFirstMatch[2].trim(),
+        text: sendOnAppFirstMatch[3].trim(),
+        requiresConfirmation: true,
+      };
+    }
+  }
+
   // 3b-bis. Studio Hub Switching, Outgoing Call, Clipboard & Skills Voice Commands
   const studioMatch = cleaned.match(
-    /^(?:please\s+)?(?:open|show|switch\s+to|go\s+to|dekhao|kholo)\s+(?:the\s+)?(3d\s+studio|2d\s+studio|1d\s+studio|creation\s+studio|dev(?:elopment)?\s+studio|bug\s*fixer|skills?\s+(?:library|studio)|multi[- ]?agent(?:\s+activity)?|agent\s+activity|personal\s+hub|calling\s+hub|gmail|calendar|contacts|security\s+(?:&|and)?\s*audit|system\s+awareness)[.!?]*$/i
+    /^(?:please\s+)?(?:open|show|switch\s+to|go\s+to|dekhao|kholo)\s+(?:the\s+)?(3d\s+studio|2d\s+studio|1d\s+studio|creation\s+studio|dev(?:elopment)?\s+studio|bug\s*fixer|skills?\s+(?:library|studio)|public\s+apis?(?:\s+(?:hub|catalog|manager|connectors?))?|api\s+(?:catalog|hub|registry)|multi[- ]?agent(?:\s+activity)?|agent\s+activity|personal\s+hub|calling\s+hub|gmail|calendar|contacts|app\s+(?:integration\s+)?hub|integrations?\s+hub|connected\s+apps|app\s+notifications?|android\s+(?:bridge|companion)|security\s+(?:&|and)?\s*audit|system\s+awareness)[.!?]*$/i
   );
   if (studioMatch) {
     const key = studioMatch[1].toLowerCase();
+    if (/public\s+api|api\s+(?:catalog|hub|registry)/.test(key)) {
+      return { type: 'studio_switch', studio: 'skills', subTab: 'public_apis' };
+    }
     if (/3d/.test(key)) return { type: 'studio_switch', studio: 'creative', subTab: '3d' };
     if (/2d/.test(key)) return { type: 'studio_switch', studio: 'creative', subTab: '2d' };
     if (/1d/.test(key)) return { type: 'studio_switch', studio: 'creative', subTab: '1d' };
@@ -794,6 +973,15 @@ export function parseLocalCommand(rawText: string, now = new Date()): ParsedLoca
     if (/agent/.test(key)) return { type: 'studio_switch', studio: 'skills', subTab: 'agents' };
     if (/skill/.test(key)) return { type: 'studio_switch', studio: 'skills', subTab: 'skills' };
     if (/call/.test(key)) return { type: 'studio_switch', studio: 'personal', subTab: 'calls' };
+    if (/app\s+notification/.test(key)) {
+      return { type: 'studio_switch', studio: 'apps', subTab: 'notifications' };
+    }
+    if (/android/.test(key)) {
+      return { type: 'studio_switch', studio: 'apps', subTab: 'devices' };
+    }
+    if (/app\s+(?:integration\s+)?hub|integrations?\s+hub|connected\s+apps/.test(key)) {
+      return { type: 'studio_switch', studio: 'apps', subTab: 'catalog' };
+    }
     if (/personal|gmail|calendar|contact/.test(key)) {
       return { type: 'studio_switch', studio: 'personal', subTab: 'workspace' };
     }

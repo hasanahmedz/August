@@ -32,10 +32,14 @@ import {
 } from './src/utils/commandParsers.ts';
 import { ServerBrowserService } from './serverBrowser.ts';
 import { InternetMonitorService } from './serverMonitor.ts';
-import { verifyOptionalFirebaseAuth } from './serverAuth.ts';
+import { verifyOptionalFirebaseAuth, wrapUntrustedContext } from './serverAuth.ts';
 import { createKnowledgeRouter } from './serverKnowledge.ts';
 import { createIntegrationsRouter } from './serverIntegrations.ts';
 import { createAgentRouter } from './serverAgent.ts';
+import { createAppHubRouter } from './serverAppHub.ts';
+import { createHybridCoreRouter } from './serverHybridCore.ts';
+import { PublicApisRegistryService } from './serverPublicApis.ts';
+import { AiIntegrationsService, type ApiProviderId } from './serverAiProviders.ts';
 import { DESKTOP_COMPANION_SCRIPT } from './src/utils/computerControl.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -857,9 +861,24 @@ async function createAppServer() {
   });
   monitorService.init();
 
+  const publicApisService = new PublicApisRegistryService(__dirname, scheduler);
+  const aiProvidersService = new AiIntegrationsService(__dirname, scheduler);
+
   app.use('/api/knowledge', createKnowledgeRouter(scheduler));
-  app.use('/api', createIntegrationsRouter(scheduler));
+  app.use('/api', createIntegrationsRouter(scheduler, aiProvidersService));
   app.use('/api', createAgentRouter(scheduler));
+  app.use('/api', createAppHubRouter(scheduler));
+  app.use('/api/public-apis', publicApisService.getRouter());
+  app.use(
+    '/api/core',
+    createHybridCoreRouter({
+      baseDir: __dirname,
+      scheduler,
+      browserService,
+      monitorService,
+      aiProviders: aiProvidersService,
+    })
+  );
 
   app.get('/api/companion/bundle/:filename', (req: Request, res: Response) => {
     const filename = String(req.params.filename || '').trim();
@@ -1245,6 +1264,58 @@ async function createAppServer() {
     },
   };
 
+  const searchPublicApisDeclaration: FunctionDeclaration = {
+    name: 'search_public_apis',
+    description:
+      'Search all 2,400+ integrated Public APIs across 51 categories (Weather, Crypto, Currency Exchange, Books, Science, Space, Animals, News, Music, Food, Games, Geocoding, Security, etc.) to find the best API(s) for a user request.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        query: {
+          type: Type.STRING,
+          description: 'Topic, domain, or capability to search for in the Public APIs registry.',
+        },
+        limit: {
+          type: Type.NUMBER,
+          description: 'Maximum matching APIs to return (1-8).',
+        },
+      },
+      required: ['query'],
+    },
+  };
+
+  const executePublicApiDeclaration: FunctionDeclaration = {
+    name: 'execute_public_api',
+    description:
+      'Execute an integrated Public API via the Universal Connector using its apiId returned from search_public_apis. Auto-runs read-only No-Auth APIs and pauses for explicit confirmation when Auth/API key/mutating calls are required.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        apiId: {
+          type: Type.STRING,
+          description: 'The exact Public API id returned by search_public_apis.',
+        },
+        method: {
+          type: Type.STRING,
+          description: 'HTTP method: GET, POST, PUT, PATCH, or DELETE.',
+        },
+        path: {
+          type: Type.STRING,
+          description: 'Optional custom endpoint path or full URL on the API host.',
+        },
+        queryParamsJson: {
+          type: Type.STRING,
+          description: 'Optional JSON object string of query parameters, e.g. {"q":"dhaka"}.',
+        },
+        graphqlQuery: {
+          type: Type.STRING,
+          description: 'Optional GraphQL query string if protocol is graphql.',
+        },
+      },
+      required: ['apiId'],
+    },
+  };
+
   function resolveLaunchTarget(
     rawTarget: string,
     searchQuery?: string
@@ -1398,6 +1469,9 @@ async function createAppServer() {
           enabledTools?: string[];
           aiMode?: string;
           memoryEnabled?: boolean;
+          preferredProvider?: ApiProviderId;
+          preferredModel?: string;
+          operatingModeId?: string;
         };
       };
 
@@ -1843,9 +1917,95 @@ async function createAppServer() {
         }
       }
 
-      // Check deduplication / active Gemini quota cooldown BEFORE hitting Gemini API
+      if (!body.imageBase64 && scheduler.isDuplicatePrompt(`chat:${lastUserMessage.toLowerCase()}`, 1200)) {
+        res.status(429).json({
+          error: 'Duplicate voice command throttled to protect quota.',
+          retryAfterSeconds: 2,
+        });
+        return;
+      }
+
+      const personaPrompt =
+        body.config?.personaPrompt ||
+        'You are J.A.R.V.I.S., a calm, articulate, concise personal AI assistant. Address requests efficiently and accurately.';
+
+      const { systemInstruction, injectedMemoryKeys } = buildContextPrompt(
+        personaPrompt,
+        workingState,
+        enabledTools,
+        memoryEnabled,
+        modeSpec.directive
+      );
+
+      const requestedProvider = body.config?.preferredProvider;
+      const operatingMode = body.config?.operatingModeId || (modeSpec.mode === 'FAST' ? 'fast' : modeSpec.mode === 'PRO' || modeSpec.mode === 'EXPERT' ? 'pro' : 'hybrid');
+      const allowCloud = operatingMode !== 'offline' && operatingMode !== 'privacy';
+      const routingPlan = aiProvidersService.resolveCandidateChain({
+        prompt: lastUserMessage,
+        modeId: operatingMode,
+        preferredProvider: requestedProvider,
+        allowCloudModels: allowCloud,
+      });
+      const routingCfg = aiProvidersService.getRoutingConfig();
       const quotaNow = scheduler.getQuotaStatus();
-      if (quotaNow.limited) {
+      const geminiUsable = aiProvidersService.isGeminiEnabledAndConfigured() && !quotaNow.limited && allowCloud;
+      const leadProvider = routingPlan.chain[0];
+
+      // Route directly via AiIntegrationsService when lead provider is non-Gemini or Gemini is unavailable (text turns)
+      if (
+        !body.imageBase64 &&
+        routingPlan.chain.length > 0 &&
+        ((leadProvider && leadProvider !== 'gemini') || !geminiUsable)
+      ) {
+        const routed = await aiProvidersService.executeCompletion({
+          prompt: lastUserMessage,
+          messages: messages.slice(-10),
+          systemInstruction,
+          preferredProvider: requestedProvider,
+          preferredModel: body.config?.preferredModel,
+          modeId: operatingMode,
+          allowCloudModels: allowCloud,
+        });
+        if (routed.ok && routed.text) {
+          const logEntry = scheduler.addLog({
+            command: lastUserMessage,
+            intent: `ai_chat_${routed.providerId}`,
+            source: 'brain',
+            status: 'COMPLETED',
+            detail: `Answered via ${routed.providerId} (${routed.model})${routed.fallbackUsed && routed.fallbackReason ? ` — ${routed.fallbackReason}` : ''}`,
+            verified: true,
+            durationMs: routed.latencyMs,
+          });
+          res.json({
+            reply: routed.text,
+            providerId: routed.providerId,
+            model: routed.model,
+            fallbackUsed: routed.fallbackUsed,
+            fallbackReason: routed.fallbackReason,
+            taskRole: routed.taskRole,
+            updatedState: workingState,
+            trace: [],
+            executionLog: logEntry,
+            schedules: scheduler.getSchedules(),
+            quotaStatus: scheduler.getQuotaStatus(),
+            aiMode: modeSpec.mode,
+            memoriesUsed: injectedMemoryKeys,
+            groundingSources: [],
+          });
+          return;
+        }
+        if (!geminiUsable) {
+          res.status(quotaNow.limited ? 429 : 503).json({
+            error: routed.error || quotaNow.lastError || 'No configured and reachable AI provider available.',
+            quotaLimited: quotaNow.limited,
+            retryAfterSeconds: quotaNow.retryAfterSeconds,
+            quotaStatus: quotaNow,
+          });
+          return;
+        }
+      }
+
+      if (quotaNow.limited && !routingCfg.autoFailover) {
         res.status(429).json({
           error: quotaNow.lastError || `Gemini API cooldown active (${quotaNow.retryAfterSeconds}s remaining).`,
           quotaLimited: true,
@@ -1854,20 +2014,17 @@ async function createAppServer() {
         });
         return;
       }
-
-      if (!body.imageBase64 && scheduler.isDuplicatePrompt(`chat:${lastUserMessage.toLowerCase()}`, 1200)) {
+      if (quotaNow.limited && !body.imageBase64) {
         res.status(429).json({
-          error: 'Duplicate voice command throttled to protect Gemini quota.',
-          retryAfterSeconds: 2,
+          error: quotaNow.lastError || `Gemini API cooldown active (${quotaNow.retryAfterSeconds}s remaining) and no secondary failover provider succeeded.`,
+          quotaLimited: true,
+          retryAfterSeconds: quotaNow.retryAfterSeconds,
+          cooldownUntil: quotaNow.cooldownUntil,
         });
         return;
       }
 
       const ai = getAiClient();
-
-      const personaPrompt =
-        body.config?.personaPrompt ||
-        'You are J.A.R.V.I.S., a calm, articulate, concise personal AI assistant. Address requests efficiently and accurately.';
 
       const functionDeclarations: FunctionDeclaration[] = [];
       for (const group of enabledTools) {
@@ -1877,6 +2034,8 @@ async function createAppServer() {
         }
       }
       functionDeclarations.push(openWebAppDeclaration);
+      functionDeclarations.push(searchPublicApisDeclaration);
+      functionDeclarations.push(executePublicApiDeclaration);
       if (enabledTools.includes('computer')) {
         functionDeclarations.push(computerControlDeclaration);
       }
@@ -1907,13 +2066,10 @@ async function createAppServer() {
         };
       });
 
-      const { systemInstruction, injectedMemoryKeys } = buildContextPrompt(
-        personaPrompt,
-        workingState,
-        enabledTools,
-        memoryEnabled,
-        modeSpec.directive
-      );
+      const activeGeminiModel =
+        (requestedProvider === 'gemini' && body.config?.preferredModel) ||
+        aiProvidersService.getSelectedModel('gemini') ||
+        modeSpec.restModel;
 
       const trace: ToolTraceItem[] = [];
       const groundingSourcesMap = new Map<string, { title: string; uri: string }>();
@@ -1932,6 +2088,16 @@ async function createAppServer() {
         requiresConfirmation: boolean;
         callId: string;
       }> = [];
+      const publicApiConfirmations: Array<{
+        apiId: string;
+        apiName: string;
+        category: string;
+        authType: string;
+        method: string;
+        path: string;
+        queryParams: Record<string, string>;
+        reason: string;
+      }> = [];
 
       const buildConfig = () => {
         const configObj: Record<string, unknown> = {
@@ -1948,15 +2114,24 @@ async function createAppServer() {
       };
 
       const deterministicIntent = parseLocalCommand(lastUserMessage);
-
+      const geminiStart = Date.now();
       let finalResponse;
       try {
         finalResponse = await generateContentWithRetry(ai, scheduler, {
-          model: modeSpec.restModel,
+          model: activeGeminiModel,
           contents,
           config: buildConfig(),
         });
+        aiProvidersService.recordUsage('gemini', {
+          ok: true,
+          latencyMs: Date.now() - geminiStart,
+          tokensUsed: Number(finalResponse.usageMetadata?.totalTokenCount || 0),
+        });
       } catch (primaryErr) {
+        aiProvidersService.recordUsage('gemini', {
+          ok: false,
+          latencyMs: Date.now() - geminiStart,
+        });
         // Deterministic safety net if upstream model encounters quota/capacity issues
         if (deterministicIntent?.type === 'open_web') {
           res.json({
@@ -2012,6 +2187,48 @@ async function createAppServer() {
             groundingSources: [],
           });
           return;
+        }
+        if (!body.imageBase64 && routingCfg.autoFailover) {
+          const fallbackChain = routingPlan.chain.filter((p) => p !== 'gemini');
+          if (fallbackChain.length > 0) {
+            const routed = await aiProvidersService.executeCompletion({
+              prompt: lastUserMessage,
+              messages: messages.slice(-10),
+              systemInstruction,
+              preferredProvider: fallbackChain[0],
+              modeId: operatingMode,
+              allowCloudModels: allowCloud,
+            });
+            if (routed.ok && routed.text) {
+              const reasonPrefix = primaryErr instanceof Error ? primaryErr.message.slice(0, 80) : 'Gemini unavailable';
+              const logEntry = scheduler.addLog({
+                command: lastUserMessage,
+                intent: `ai_failover_${routed.providerId}`,
+                source: 'brain',
+                status: 'COMPLETED',
+                detail: `Failover from Gemini (${reasonPrefix}) -> ${routed.providerId} (${routed.model})`,
+                verified: true,
+                durationMs: routed.latencyMs,
+              });
+              res.json({
+                reply: routed.text,
+                providerId: routed.providerId,
+                model: routed.model,
+                fallbackUsed: true,
+                fallbackReason: `Gemini failed over to ${routed.providerId}: ${reasonPrefix}`,
+                taskRole: routingPlan.taskRole,
+                updatedState: workingState,
+                trace: [],
+                executionLog: logEntry,
+                schedules: scheduler.getSchedules(),
+                quotaStatus: scheduler.getQuotaStatus(),
+                aiMode: modeSpec.mode,
+                memoriesUsed: injectedMemoryKeys,
+                groundingSources: [],
+              });
+              return;
+            }
+          }
         }
         throw primaryErr;
       }
@@ -2105,6 +2322,91 @@ async function createAppServer() {
                   target,
                   note: 'Triggered browser inspection / file picker on client HUD.',
                 };
+          } else if (call.name === 'search_public_apis') {
+            const matches = publicApisService.searchRegistryForAi(
+              String(args.query || ''),
+              Math.min(8, Math.max(1, Number(args.limit || 5)))
+            );
+            result = {
+              status: 'ok',
+              matches: matches.map((m) => ({
+                apiId: m.record.id,
+                name: m.record.name,
+                category: m.record.category,
+                description: m.record.description,
+                authType: m.record.authType,
+                status: m.record.status,
+                freeTierStatus: m.record.freeTierStatus,
+                catalogSources: m.record.catalogSources,
+                hasCredentials: m.record.hasCredentials,
+                protocol: m.record.adapterProfile.protocol,
+                baseEndpoint: m.record.adapterProfile.baseEndpoint,
+                testPath: m.record.adapterProfile.testPath,
+                openApiUrl: m.record.discoveryMetadata?.openApiUrl,
+                officialUrl: m.record.officialUrl,
+                reason: m.matchReason,
+              })),
+            };
+          } else if (call.name === 'execute_public_api') {
+            let parsedParams: Record<string, string> | undefined;
+            if (typeof args.queryParamsJson === 'string' && args.queryParamsJson.trim()) {
+              try {
+                parsedParams = JSON.parse(args.queryParamsJson) as Record<string, string>;
+              } catch {
+                parsedParams = undefined;
+              }
+            }
+            const execOut = await publicApisService.executeApiRequest({
+              apiId: String(args.apiId || ''),
+              method: args.method ? (String(args.method).toUpperCase() as 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE') : undefined,
+              path: args.path ? String(args.path) : undefined,
+              queryParams: parsedParams,
+              graphqlQuery: args.graphqlQuery ? String(args.graphqlQuery) : undefined,
+              userConfirmed: false,
+            });
+            if (execOut.requiresConfirmation) {
+              const rec = publicApisService.getRecord(execOut.apiId);
+              publicApiConfirmations.push({
+                apiId: execOut.apiId,
+                apiName: execOut.apiName,
+                category: execOut.category,
+                authType: rec?.authType || 'apiKey',
+                method: execOut.method || 'GET',
+                path: args.path ? String(args.path) : rec?.adapterProfile.testPath || '/',
+                queryParams: parsedParams || {},
+                reason: execOut.confirmationReason || 'User approval required before executing this API.',
+              });
+              result = {
+                status: 'confirmation_required',
+                apiId: execOut.apiId,
+                apiName: execOut.apiName,
+                reason: execOut.confirmationReason,
+                note: 'Displayed confirmation prompt on screen so the operator can approve this API call.',
+              };
+            } else {
+              if (execOut.ok && execOut.urlCalled) {
+                groundingSourcesMap.set(execOut.urlCalled, {
+                  title: `${execOut.apiName} (${execOut.category})`,
+                  uri: execOut.urlCalled,
+                });
+              }
+              result = execOut.ok
+                ? {
+                    status: 'ok',
+                    apiName: execOut.apiName,
+                    category: execOut.category,
+                    latencyMs: execOut.latencyMs,
+                    payload: wrapUntrustedContext(
+                      execOut.apiName,
+                      JSON.stringify(execOut.data).slice(0, 2400)
+                    ),
+                  }
+                : {
+                    status: 'error',
+                    apiName: execOut.apiName,
+                    error: execOut.error,
+                  };
+            }
           } else {
             const unified = executeUnifiedToolCall(
               call.name || '',
@@ -2154,7 +2456,7 @@ async function createAppServer() {
 
         try {
           finalResponse = await generateContentWithRetry(ai, scheduler, {
-            model: modeSpec.restModel,
+            model: activeGeminiModel,
             contents,
             config: buildConfig(),
           });
@@ -2209,11 +2511,16 @@ async function createAppServer() {
 
       res.json({
         reply: replyText,
+        providerId: 'gemini',
+        model: activeGeminiModel,
+        fallbackUsed: false,
+        taskRole: routingPlan.taskRole,
         updatedState: workingState,
         trace,
         launchTarget,
         memoryProposals,
         computerActions,
+        publicApiConfirmations,
         schedules: scheduler.getSchedules(),
         quotaStatus: scheduler.getQuotaStatus(),
         aiMode: modeSpec.mode,
@@ -2615,6 +2922,8 @@ async function createAppServer() {
             pushDecl(webSearchDeclaration);
           }
           pushDecl(openWebAppDeclaration);
+          pushDecl(searchPublicApisDeclaration);
+          pushDecl(executePublicApiDeclaration);
           if (enabledTools.includes('computer')) {
             pushDecl(computerControlDeclaration);
           }
@@ -2871,6 +3180,100 @@ Voice-First Delivery Rules:
                                 target,
                                 note: 'Triggered browser inspection / file picker on client HUD.',
                               };
+                        } else if (toolName === 'search_public_apis') {
+                          const matches = publicApisService.searchRegistryForAi(
+                            String(args.query || ''),
+                            Math.min(8, Math.max(1, Number(args.limit || 5)))
+                          );
+                          result = {
+                            status: 'ok',
+                            matches: matches.map((m) => ({
+                              apiId: m.record.id,
+                              name: m.record.name,
+                              category: m.record.category,
+                              description: m.record.description,
+                              authType: m.record.authType,
+                              status: m.record.status,
+                              freeTierStatus: m.record.freeTierStatus,
+                              catalogSources: m.record.catalogSources,
+                              hasCredentials: m.record.hasCredentials,
+                              protocol: m.record.adapterProfile.protocol,
+                              baseEndpoint: m.record.adapterProfile.baseEndpoint,
+                              testPath: m.record.adapterProfile.testPath,
+                              openApiUrl: m.record.discoveryMetadata?.openApiUrl,
+                              officialUrl: m.record.officialUrl,
+                              reason: m.matchReason,
+                            })),
+                          };
+                        } else if (toolName === 'execute_public_api') {
+                          let parsedParams: Record<string, string> | undefined;
+                          if (typeof args.queryParamsJson === 'string' && args.queryParamsJson.trim()) {
+                            try {
+                              parsedParams = JSON.parse(args.queryParamsJson) as Record<string, string>;
+                            } catch {
+                              parsedParams = undefined;
+                            }
+                          }
+                          const execOut = await publicApisService.executeApiRequest({
+                            apiId: String(args.apiId || ''),
+                            method: args.method
+                              ? (String(args.method).toUpperCase() as
+                                  | 'GET'
+                                  | 'POST'
+                                  | 'PUT'
+                                  | 'PATCH'
+                                  | 'DELETE')
+                              : undefined,
+                            path: args.path ? String(args.path) : undefined,
+                            queryParams: parsedParams,
+                            graphqlQuery: args.graphqlQuery ? String(args.graphqlQuery) : undefined,
+                            userConfirmed: false,
+                          });
+                          if (execOut.requiresConfirmation) {
+                            const rec = publicApisService.getRecord(execOut.apiId);
+                            turnDispatchedAction = true;
+                            safeSend({
+                              type: 'public_api_confirmation',
+                              confirmation: {
+                                apiId: execOut.apiId,
+                                apiName: execOut.apiName,
+                                category: execOut.category,
+                                authType: rec?.authType || 'apiKey',
+                                method: execOut.method || 'GET',
+                                path: args.path
+                                  ? String(args.path)
+                                  : rec?.adapterProfile.testPath || '/',
+                                queryParams: parsedParams || {},
+                                reason:
+                                  execOut.confirmationReason ||
+                                  'User approval required before executing this API.',
+                              },
+                            });
+                            result = {
+                              status: 'confirmation_required',
+                              apiId: execOut.apiId,
+                              apiName: execOut.apiName,
+                              reason: execOut.confirmationReason,
+                              note: 'Displayed confirmation prompt on screen so the operator can approve this API call.',
+                            };
+                          } else {
+                            result = execOut.ok
+                              ? {
+                                  status: 'ok',
+                                  apiName: execOut.apiName,
+                                  category: execOut.category,
+                                  latencyMs: execOut.latencyMs,
+                                  payload: wrapUntrustedContext(
+                                    execOut.apiName,
+                                    JSON.stringify(execOut.data).slice(0, 2400)
+                                  ),
+                                }
+                              : {
+                                  status: 'error',
+                                  apiName: execOut.apiName,
+                                  error: execOut.error,
+                                };
+                          }
                         } else {
                           const unified = executeUnifiedToolCall(
                             toolName,

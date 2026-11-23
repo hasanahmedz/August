@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import type {
+  AppIntegrationRecord,
+  AppNotificationEntry,
   AssistantConfig,
   AssistantMessage,
   AssistantSessionSnapshot,
@@ -9,9 +11,11 @@ import type {
   BrowserAutomationSnapshot,
   BugFixReport,
   CallLogEntry,
+  CompanionDeviceRecord,
   ConnectedIntegrationItem,
   ContactEntry,
   CreativeAssetEntry,
+  DeviceCommandRecord,
   ExecutionLogEntry,
   GeminiQuotaStatus,
   HomeAssistantEntity,
@@ -45,6 +49,8 @@ import {
 import {
   auth,
   clearAllCloudMemories,
+  deleteCloudAppIntegration,
+  deleteCloudAppNotification,
   deleteCloudContact,
   deleteCloudCreativeAsset,
   deleteCloudHistoryItem,
@@ -57,11 +63,15 @@ import {
   deleteCloudWorkflow,
   ensureCloudUserProfile,
   saveCloudAgentRun,
+  saveCloudAppIntegration,
+  saveCloudAppNotification,
   saveCloudAuditLog,
   saveCloudBugReport,
   saveCloudCallLog,
+  saveCloudCompanionDevice,
   saveCloudContact,
   saveCloudCreativeAsset,
+  saveCloudDeviceCommand,
   saveCloudHistoryItem,
   saveCloudIntegrationStatus,
   saveCloudKnowledgeChunksBatch,
@@ -75,11 +85,17 @@ import {
   signInWithGoogle,
   signOutUser,
   subscribeToAuth,
+  subscribeFirestoreConnection,
+  subscribeUserAppHubCollections,
   subscribeUserCloudCollections,
   subscribeUserKnowledgeAndIntegrations,
   subscribeUserStudioCollections,
+  testFirestoreConnection,
   toggleCloudKnowledgeDoc,
+  updateCloudAppNotificationStatus,
+  updateCloudDeviceCommandStatus,
   updateCloudUserProfile,
+  type FirestoreConnectionState,
 } from './services/firebase';
 import { TopNav } from './components/TopNav';
 import { LiveSandbox } from './components/LiveSandbox';
@@ -318,6 +334,12 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [cloudError, setCloudError] = useState<string | null>(null);
+  const [firestoreConnState, setFirestoreConnState] = useState<FirestoreConnectionState>({
+    status: 'checking',
+    checkedAt: new Date().toISOString(),
+  });
+  const [retryingCloud, setRetryingCloud] = useState(false);
+  const [cloudBannerDismissed, setCloudBannerDismissed] = useState(false);
 
   const [assistantState, setAssistantState] = useState<AssistantState>(() =>
     normalizeLoadedState(loadFromStorage<Partial<AssistantState> | null>(STORAGE_KEYS.state, null))
@@ -400,6 +422,18 @@ export default function App() {
   );
   const [agentRuns, setAgentRuns] = useState<MultiAgentRun[]>(() =>
     loadFromStorage<MultiAgentRun[]>('jarvis_studio_agentruns_v1', [])
+  );
+  const [appIntegrations, setAppIntegrations] = useState<AppIntegrationRecord[]>(() =>
+    loadFromStorage<AppIntegrationRecord[]>('jarvis_app_integrations_v1', [])
+  );
+  const [appNotifications, setAppNotifications] = useState<AppNotificationEntry[]>(() =>
+    loadFromStorage<AppNotificationEntry[]>('jarvis_app_notifications_v1', [])
+  );
+  const [companionDevices, setCompanionDevices] = useState<CompanionDeviceRecord[]>(() =>
+    loadFromStorage<CompanionDeviceRecord[]>('jarvis_app_devices_v1', [])
+  );
+  const [deviceCommands, setDeviceCommands] = useState<DeviceCommandRecord[]>(() =>
+    loadFromStorage<DeviceCommandRecord[]>('jarvis_app_commands_v1', [])
   );
 
   const [notificationPermission, setNotificationPermission] = useState<
@@ -488,10 +522,27 @@ export default function App() {
       localStorage.setItem('jarvis_studio_calllogs_v1', JSON.stringify(callLogs.slice(0, 80)));
       localStorage.setItem('jarvis_studio_workflows_v1', JSON.stringify(workflows));
       localStorage.setItem('jarvis_studio_agentruns_v1', JSON.stringify(agentRuns.slice(0, 40)));
+      localStorage.setItem('jarvis_app_integrations_v1', JSON.stringify(appIntegrations));
+      localStorage.setItem('jarvis_app_notifications_v1', JSON.stringify(appNotifications.slice(0, 80)));
+      localStorage.setItem('jarvis_app_devices_v1', JSON.stringify(companionDevices));
+      localStorage.setItem('jarvis_app_commands_v1', JSON.stringify(deviceCommands.slice(0, 60)));
     } catch {
       // ignore storage quota errors
     }
-  }, [skills, projects, bugReports, creativeAssets, contacts, callLogs, workflows, agentRuns]);
+  }, [
+    skills,
+    projects,
+    bugReports,
+    creativeAssets,
+    contacts,
+    callLogs,
+    workflows,
+    agentRuns,
+    appIntegrations,
+    appNotifications,
+    companionDevices,
+    deviceCommands,
+  ]);
 
   const deliverProactiveAlert = useCallback((alert: ProactiveAlert) => {
     if (deliveredAlertIdsRef.current.has(alert.id)) return;
@@ -843,6 +894,7 @@ export default function App() {
     let unsubCollections: (() => void) | null = null;
     let unsubKnowledge: (() => void) | null = null;
     let unsubStudios: (() => void) | null = null;
+    let unsubAppHub: (() => void) | null = null;
     let cancelled = false;
 
     const unsubAuth = subscribeToAuth((nextUser) => {
@@ -858,6 +910,10 @@ export default function App() {
       if (unsubStudios) {
         unsubStudios();
         unsubStudios = null;
+      }
+      if (unsubAppHub) {
+        unsubAppHub();
+        unsubAppHub = null;
       }
 
       setUser(nextUser);
@@ -1035,6 +1091,14 @@ export default function App() {
             onAgentRuns: (items) => setAgentRuns(items),
             onError: (err) => setCloudError(err.message),
           });
+
+          unsubAppHub = subscribeUserAppHubCollections(nextUser.uid, {
+            onAppIntegrations: (items) => setAppIntegrations(items),
+            onAppNotifications: (items) => setAppNotifications(items),
+            onDevices: (items) => setCompanionDevices(items),
+            onDeviceCommands: (items) => setDeviceCommands(items),
+            onError: (err) => setCloudError(err.message),
+          });
         } catch (err) {
           setCloudError(
             err instanceof Error ? err.message : 'Unable to connect Cloud Firestore.'
@@ -1043,13 +1107,37 @@ export default function App() {
       })();
     });
 
+    const unsubConn = subscribeFirestoreConnection((nextConn) => {
+      if (cancelled) return;
+      setFirestoreConnState(nextConn);
+      if (nextConn.status === 'connected') {
+        setCloudBannerDismissed(false);
+      }
+    });
+
     return () => {
       cancelled = true;
+      unsubConn();
       unsubAuth();
       if (unsubCollections) unsubCollections();
       if (unsubKnowledge) unsubKnowledge();
       if (unsubStudios) unsubStudios();
+      if (unsubAppHub) unsubAppHub();
     };
+  }, []);
+
+  const handleRetryFirestoreConnection = useCallback(async () => {
+    setRetryingCloud(true);
+    setCloudError(null);
+    setCloudBannerDismissed(false);
+    try {
+      const res = await testFirestoreConnection();
+      if (!res.reachable && res.error) {
+        setCloudError(res.error);
+      }
+    } finally {
+      setRetryingCloud(false);
+    }
   }, []);
 
   const hasRunningTimer = assistantState.timers.some(
@@ -2275,6 +2363,118 @@ export default function App() {
     }
   }, []);
 
+  const handleSaveAppIntegration = useCallback(async (record: AppIntegrationRecord) => {
+    setAppIntegrations((prev) => [record, ...prev.filter((a) => a.appId !== record.appId)]);
+    if (userRef.current) {
+      await saveCloudAppIntegration(userRef.current.uid, record).catch((err) =>
+        setCloudError(err instanceof Error ? err.message : 'Failed to save app integration.')
+      );
+    }
+  }, []);
+
+  const handleDeleteAppIntegration = useCallback(async (appId: string) => {
+    setAppIntegrations((prev) => prev.filter((a) => a.appId !== appId));
+    if (userRef.current) {
+      await deleteCloudAppIntegration(userRef.current.uid, appId).catch((err) =>
+        setCloudError(err instanceof Error ? err.message : 'Failed to remove app integration.')
+      );
+    }
+  }, []);
+
+  const handleSaveAppNotification = useCallback(async (entry: AppNotificationEntry) => {
+    setAppNotifications((prev) => [entry, ...prev.filter((n) => n.id !== entry.id)].slice(0, 80));
+    if (userRef.current) {
+      await saveCloudAppNotification(userRef.current.uid, entry).catch((err) =>
+        setCloudError(err instanceof Error ? err.message : 'Failed to save app notification.')
+      );
+    }
+  }, []);
+
+  const handleUpdateAppNotificationStatus = useCallback(
+    async (
+      notificationId: string,
+      updates: { status: AppNotificationEntry['status']; redacted?: boolean; preview?: string }
+    ) => {
+      setAppNotifications((prev) =>
+        prev.map((n) => (n.id === notificationId ? { ...n, ...updates } : n))
+      );
+      if (userRef.current) {
+        await updateCloudAppNotificationStatus(userRef.current.uid, notificationId, updates).catch(
+          (err) =>
+            setCloudError(
+              err instanceof Error ? err.message : 'Failed to update notification status.'
+            )
+        );
+      }
+    },
+    []
+  );
+
+  const handleDeleteAppNotification = useCallback(async (notificationId: string) => {
+    setAppNotifications((prev) => prev.filter((n) => n.id !== notificationId));
+    if (userRef.current) {
+      await deleteCloudAppNotification(userRef.current.uid, notificationId).catch((err) =>
+        setCloudError(err instanceof Error ? err.message : 'Failed to delete app notification.')
+      );
+    }
+  }, []);
+
+  const handleSaveCompanionDevice = useCallback(async (device: CompanionDeviceRecord) => {
+    setCompanionDevices((prev) => [device, ...prev.filter((d) => d.id !== device.id)]);
+    if (userRef.current) {
+      await saveCloudCompanionDevice(userRef.current.uid, device).catch((err) =>
+        setCloudError(err instanceof Error ? err.message : 'Failed to register companion device.')
+      );
+    }
+  }, []);
+
+  const handleQueueDeviceCommand = useCallback(
+    async (cmd: DeviceCommandRecord, ensureDevice?: CompanionDeviceRecord) => {
+      if (ensureDevice) {
+        setCompanionDevices((prev) => [
+          ensureDevice,
+          ...prev.filter((d) => d.id !== ensureDevice.id),
+        ]);
+      }
+      setDeviceCommands((prev) => [cmd, ...prev.filter((c) => c.id !== cmd.id)].slice(0, 60));
+      if (userRef.current) {
+        try {
+          if (ensureDevice) {
+            await saveCloudCompanionDevice(userRef.current.uid, ensureDevice);
+          }
+          await saveCloudDeviceCommand(userRef.current.uid, cmd);
+        } catch (err) {
+          setCloudError(err instanceof Error ? err.message : 'Failed to queue device command.');
+        }
+      }
+    },
+    []
+  );
+
+  const handleUpdateDeviceCommandStatus = useCallback(
+    async (commandId: string, status: DeviceCommandRecord['status'], resultNote?: string) => {
+      const nowIso = new Date().toISOString();
+      setDeviceCommands((prev) =>
+        prev.map((c) =>
+          c.id === commandId
+            ? { ...c, status, resultNote: resultNote ?? c.resultNote, updatedAt: nowIso }
+            : c
+        )
+      );
+      if (userRef.current) {
+        await updateCloudDeviceCommandStatus(
+          userRef.current.uid,
+          commandId,
+          status,
+          resultNote
+        ).catch((err) =>
+          setCloudError(err instanceof Error ? err.message : 'Failed to update device command.')
+        );
+      }
+    },
+    []
+  );
+
   const handleRunBriefing = () => {
     setActiveSection('sandbox');
     setPendingVoicePrompt(
@@ -2312,6 +2512,33 @@ export default function App() {
             : 'bg-slate-50 text-slate-900'
         }`}
       >
+        {(firestoreConnState.status === 'offline' || Boolean(cloudError)) && !cloudBannerDismissed && (
+          <div className="sticky top-0 z-50 bg-amber-950/95 border-b border-amber-500/40 px-4 py-2 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {cloudError ||
+                firestoreConnState.message ||
+                'Cloud Firestore is temporarily offline. Changes are safely saved to local storage.'}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={retryingCloud}
+                onClick={() => void handleRetryFirestoreConnection()}
+                className="px-2.5 py-1 rounded bg-amber-500/20 border border-amber-400/50 font-semibold text-amber-100 hover:bg-amber-500/30 disabled:opacity-50 whitespace-nowrap"
+              >
+                {retryingCloud ? 'Checking...' : 'Retry Sync'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setCloudBannerDismissed(true)}
+                className="px-2 py-1 rounded text-amber-200/80 hover:text-white whitespace-nowrap"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
         {mapsQuotaExceeded && (
           <div className="sticky top-0 z-50 bg-amber-950/95 border-b border-amber-500/40 px-4 py-2 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-2">
             <span>
@@ -2335,7 +2562,11 @@ export default function App() {
           isBusy={false}
         />
 
-        <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 sm:py-6">
+        <main
+          className={`flex-1 w-full mx-auto px-3 sm:px-5 py-3 sm:py-4 ${
+            activeSection === 'sandbox' ? 'max-w-[1640px]' : 'max-w-[1440px]'
+          }`}
+        >
           {activeSection === 'sandbox' && (
             <LiveSandbox
               user={user}
@@ -2433,6 +2664,18 @@ export default function App() {
               onSaveWorkflow={handleSaveWorkflow}
               onDeleteWorkflow={handleDeleteWorkflow}
               onSaveAgentRun={handleSaveAgentRun}
+              appIntegrations={appIntegrations}
+              appNotifications={appNotifications}
+              companionDevices={companionDevices}
+              deviceCommands={deviceCommands}
+              onSaveAppIntegration={handleSaveAppIntegration}
+              onDeleteAppIntegration={handleDeleteAppIntegration}
+              onSaveAppNotification={handleSaveAppNotification}
+              onUpdateAppNotificationStatus={handleUpdateAppNotificationStatus}
+              onDeleteAppNotification={handleDeleteAppNotification}
+              onSaveCompanionDevice={handleSaveCompanionDevice}
+              onQueueDeviceCommand={handleQueueDeviceCommand}
+              onUpdateDeviceCommandStatus={handleUpdateDeviceCommandStatus}
             />
           )}
 

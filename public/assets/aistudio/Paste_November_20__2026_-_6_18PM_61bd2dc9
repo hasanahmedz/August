@@ -1,0 +1,1745 @@
+# J.A.R.V.I.S. — UNIVERSAL GLOBAL KNOWLEDGE BRAIN UPGRADE
+
+Upgrade my existing J.A.R.V.I.S. AI with a powerful Universal Global Knowledge Engine.
+
+IMPORTANT: Do not rebuild my existing project. First audit the current codebase, preserve all existing features, authentication, Firebase, Firestore, UI, voice system and Desktop Companion.
+
+## 1. UNIVERSAL KNOWLEDGE
+Build a knowledge system capable of understanding and explaining:
+
+- Google and all its major products and services.
+- YouTube, video platforms and their features.
+- Facebook, Instagram, WhatsApp, TikTok, Telegram, Discord and other social platforms.
+- Websites, web applications and online services.
+- Windows, Android, iOS, Linux and their applications.
+- Programming languages, frameworks, APIs and software.
+- AI models, technologies, science, history, geography and education.
+- Computers, hardware, networking and cybersecurity.
+- Publicly available documentation, tutorials and databases.
+
+## 2. LIVE WEB INTELLIGENCE
+Integrate a reliable web research system.
+
+Capabilities:
+- Search the live internet.
+- Read public webpages.
+- Extract and summarize information.
+- Research multiple sources.
+- Verify facts across reliable sources.
+- Detect outdated information.
+- Provide source URLs and references.
+- Handle websites that require JavaScript rendering where permitted.
+
+Use official APIs and permitted data sources. Respect robots.txt, website terms, copyright and authentication restrictions.
+
+## 3. PERMANENT KNOWLEDGE DATABASE
+Use the existing Firebase and Firestore infrastructure.
+
+Create structured collections for:
+- Knowledge Articles
+- Websites and Applications
+- Technology Documentation
+- Research History
+- Knowledge Sources
+- Embeddings and Semantic Index
+- Cached Answers
+- Knowledge Updates
+
+Implement semantic search using vector embeddings and appropriate indexing.
+
+Save useful, verified research results so J.A.R.V.I.S. does not need to research the same topic repeatedly.
+
+## 4. INTELLIGENT RESPONSE ENGINE
+Create this response workflow:
+
+1. Understand the user's question.
+2. Search existing knowledge memory.
+3. If the information exists and is current, answer immediately.
+4. If information is missing or outdated, search the internet.
+5. Compare reliable sources.
+6. Save useful verified findings.
+7. Generate a clear answer with sources.
+8. Speak the answer through the existing voice engine.
+
+## 5. APPLICATION INTELLIGENCE
+For every application or website, understand:
+- What it is.
+- Who created it.
+- Its history.
+- Main features.
+- How it works.
+- Available platforms.
+- Technologies used, when publicly documented.
+- Advantages and limitations.
+- Pricing and availability, when relevant.
+- Official website and documentation.
+- Privacy and security information.
+
+## 6. SPEED AND PERFORMANCE
+- Use caching.
+- Use asynchronous research.
+- Avoid unnecessary repeated API calls.
+- Use parallel source retrieval where appropriate.
+- Stream answers when possible.
+- Show research progress for lengthy tasks.
+- Never invent information to answer faster.
+
+## 7. SELF-IMPROVING KNOWLEDGE
+Implement scheduled knowledge updates, duplicate detection, source verification and outdated-data detection.
+
+Do not automatically treat every webpage as trusted knowledge. Keep source attribution, timestamps and confidence levels.
+
+## 8. J.A.R.V.I.S. VOICE INTEGRATION
+The knowledge engine must work with the existing voice-first interface.
+
+Example:
+User: What is YouTube?
+
+J.A.R.V.I.S.: YouTube is a video-sharing platform owned by Google. It allows users to upload, watch, share and discover videos.
+
+Answer simple questions quickly using existing knowledge. Perform live research for questions requiring current or detailed information.
+
+## FINAL REQUIREMENT
+Build this as a core intelligence upgrade, not a separate chatbot.
+
+Preserve all existing modules and integrate the Knowledge Engine into the central J.A.R.V.I.S. brain.
+
+First audit the project, explain the implementation plan, identify missing APIs and dependencies, then implement and test each module without breaking existing functionality.
+
+# J.A.R.V.I.S. FULL AUTONOMOUS VOICE & COMPUTER CONTROL
+
+Upgrade my existing J.A.R.V.I.S. into a fully voice-controlled autonomous desktop AI agent.
+
+Do not rebuild the project. Preserve all existing functionality.
+
+### 1. NATURAL VOICE COMMANDS
+- Understand natural English and Bangla voice commands.
+- Understand different ways of saying the same command.
+- Maintain conversation context.
+- Execute commands without requiring exact predefined phrases.
+- Support continuous voice interaction and wake word activation.
+
+### 2. FULL WINDOWS CONTROL
+Allow J.A.R.V.I.S. to:
+- Open and close applications.
+- Control mouse and keyboard.
+- Click buttons and menus.
+- Type text.
+- Scroll pages.
+- Switch between windows.
+- Manage browser tabs.
+- Take screenshots.
+- Read and understand visible screen content.
+- Adjust system volume.
+- Manage permitted system settings.
+
+### 3. BROWSER AUTONOMY
+J.A.R.V.I.S. must:
+- Open Chrome or the default browser.
+- Navigate to any requested website.
+- Search Google.
+- Open YouTube.
+- Search and play requested songs or videos.
+- Pause, resume and skip media.
+- Navigate websites and interact with buttons.
+- Fill forms with user permission.
+- Read webpages and summarize information.
+
+### 4. SMART EXECUTION ENGINE
+For every command:
+1. Recognize the voice.
+2. Understand the intention.
+3. Create an execution plan.
+4. Select the appropriate tool.
+5. Execute the action.
+6. Verify whether the action succeeded.
+7. Report the result through voice.
+
+If an action fails, diagnose and retry safely.
+
+### 5. SCREEN AWARENESS
+Use screenshots and screen understanding to identify:
+- Active applications.
+- Visible buttons.
+- Text fields.
+- Menus.
+- Browser pages.
+- Dialog boxes.
+- Errors and notifications.
+
+Use visual grounding rather than blindly clicking fixed coordinates.
+
+### 6. SAFETY
+- Ask confirmation before deleting files, sending messages, making purchases or performing irreversible actions.
+- Never expose passwords or private information.
+- Never bypass authentication or security controls.
+- Allow the user to stop any running task immediately.
+
+### 7. EXAMPLE
+User: J.A.R.V.I.S., open YouTube and play my favourite song.
+
+AI: Opening YouTube. Searching for your requested song.
+
+AI performs the task and confirms playback.
+
+### 8. TECHNICAL IMPLEMENTATION
+Integrate with the existing Node.js Desktop Companion and Python Windows Agent where appropriate.
+
+Use:
+- Playwright for browser automation.
+- Windows UI Automation for desktop applications.
+- Python automation for supported mouse and keyboard actions.
+- Screenshot-based visual understanding.
+- Existing Gemini API for reasoning.
+- Existing voice engine for speech.
+
+Build a reliable autonomous execution system with real action verification, not simulated responses.
+
+Audit first, implement incrementally, and test all features.
+
+# J.A.R.V.I.S. DUAL AUTONOMOUS AGENT — IMPLEMENTATION
+
+Implement a Dual Autonomy Architecture into my existing J.A.R.V.I.S. project.
+
+USER CONTROL MODE: VOICE + AUTONOMOUS BACKGROUND TASKS.
+
+IMPORTANT:
+Audit the existing project first. Preserve Firebase Authentication, Firestore, Gemini integration, existing voice engine, Node.js Desktop Companion, Python Windows Agent, UI and all existing modules.
+
+### A. VOICE AUTONOMY
+- Continuous voice interaction.
+- English and Bangla understanding.
+- Natural language command interpretation.
+- Windows application control.
+- Mouse and keyboard automation.
+- Browser navigation and interaction.
+- Screen awareness.
+- Task execution verification.
+- Spoken progress and completion reports.
+
+### B. BACKGROUND AUTONOMY
+- Run scheduled tasks.
+- Perform authorized background research.
+- Update the knowledge database.
+- Monitor assigned task progress.
+- Send desktop notifications.
+- Resume recoverable interrupted tasks.
+- Support recurring tasks.
+- Maintain task history.
+
+### C. SHARED INTELLIGENCE
+Both modes must share:
+- Gemini reasoning engine.
+- Universal Knowledge Engine.
+- Long-term memory.
+- Semantic search.
+- Task planner.
+- Permission manager.
+- Execution history.
+
+### D. TASK EXECUTION PIPELINE
+Use:
+Understand → Plan → Permission Check → Execute → Verify → Save Result → Notify.
+
+### E. TASK MANAGEMENT
+Create:
+- Pending
+- Running
+- Paused
+- Waiting for Approval
+- Completed
+- Failed
+- Cancelled
+
+Every task must have status, timestamps, execution logs and error recovery.
+
+### F. USER INTERFACE
+Add a Dual Autonomy control panel with:
+- Voice Mode ON/OFF.
+- Background Mode ON/OFF.
+- Active Tasks.
+- Scheduled Tasks.
+- Task History.
+- Approval Requests.
+- Stop All button.
+- Permission Settings.
+
+Maintain the existing futuristic J.A.R.V.I.S. design.
+
+### G. SAFETY
+Require explicit approval for destructive actions, external messages, purchases and sensitive operations.
+
+Provide microphone and screen monitoring indicators. Never perform hidden monitoring.
+
+### H. IMPLEMENTATION
+Use the existing Node.js Companion and Python Windows Agent. Use a persistent task queue, reliable scheduling and Firestore state synchronization.
+
+Test both modes independently and together. Prevent duplicate execution and verify real actions before reporting success.
+
+Do not simulate functionality. Implement actual working automation and report any missing API, dependency or permission.
+
+Do not remove or break existing features.
+
+# J.A.R.V.I.S. — UNIVERSAL APP, WEBSITE, COMMUNICATION & ENTERTAINMENT CONTROL SYSTEM
+
+Upgrade my existing J.A.R.V.I.S. into a powerful Universal AI Personal Assistant with voice control, application control, website automation, communication management, entertainment discovery and ultra-fast intelligence.
+
+CRITICAL:
+Do not rebuild my project.
+First audit the complete codebase.
+Preserve Firebase Authentication, Firestore, Gemini, existing voice engine, Node.js Desktop Companion, Python Windows Agent, UI and all existing modules.
+
+## MODULE 1 — UNIVERSAL APPLICATION CONTROL
+
+Support application discovery, launching, navigation and permitted interaction with:
+
+- WhatsApp
+- Facebook
+- Messenger
+- Instagram
+- TikTok
+- Snapchat
+- Telegram
+- Discord
+- Gmail and other email clients
+- GitHub
+- Chrome, Edge and Firefox
+- Microsoft Office applications
+- Windows applications
+- Installed PC games
+- Other supported desktop and web applications
+
+Discover installed applications dynamically instead of maintaining only a fixed application list.
+
+## MODULE 2 — UNIVERSAL CALL MANAGEMENT
+
+Build a unified calling interface.
+
+Features:
+- Incoming call detection where supported.
+- Identify the calling application.
+- Display caller information when available.
+- Audio call controls.
+- Video call controls.
+- Answer and decline.
+- Mute and unmute.
+- Speaker controls.
+- End call.
+- Initiate calls through supported application interfaces.
+- Show call status and duration.
+- Voice-controlled calling.
+
+Integrate with WhatsApp, Telegram, Messenger, Snapchat and other supported applications.
+
+IMPORTANT:
+Do not assume every platform offers a public calling API. Use official APIs where available and authorized desktop UI automation where permitted. Never bypass authentication, encryption or platform restrictions.
+
+## MODULE 3 — EMAIL MANAGEMENT
+
+Integrate Gmail and other supported email providers using secure OAuth.
+
+Features:
+- Read authorized inbox messages.
+- Search emails.
+- Summarize conversations.
+- Organize messages.
+- Draft replies.
+- Send emails after user approval.
+- Notify about important emails.
+
+Never store passwords directly.
+
+## MODULE 4 — GITHUB INTELLIGENCE
+
+Integrate GitHub APIs and authorized account access.
+
+Features:
+- Search repositories.
+- Inspect source code.
+- View commits.
+- Manage issues.
+- Review pull requests.
+- Track project progress.
+- Explain code.
+- Help with development workflows.
+
+Require confirmation for publishing or modifying important repository content.
+
+## MODULE 5 — UNIVERSAL WEBSITE AGENT
+
+Use Playwright and browser automation.
+
+Capabilities:
+- Open any requested website.
+- Search Google.
+- Navigate pages.
+- Understand visible page content.
+- Click buttons.
+- Fill forms.
+- Search products and information.
+- Download permitted files.
+- Manage browser tabs.
+- Detect errors.
+- Verify completed actions.
+
+Use official APIs when available and browser automation as a fallback.
+
+Respect website permissions, authentication and terms.
+
+## MODULE 6 — ENTERTAINMENT FINDER
+
+Build a Universal Movie and Entertainment Discovery Engine.
+
+User commands:
+- Find a movie.
+- Find free movies.
+- Find action movies.
+- Find adventure movies.
+- Find animated movies.
+- Find movies with Bangla subtitles.
+- Find a movie by actor or title.
+- Find where a movie is legally available.
+- Play a movie on a supported platform.
+
+Check regional availability and distinguish genuinely free content from subscriptions and paid rentals.
+
+Never bypass subscriptions, paywalls or access restrictions.
+
+## MODULE 7 — GAME CONTROL
+
+Support:
+- Discover installed games.
+- Launch games.
+- Close games.
+- Adjust supported settings.
+- Control supported game interfaces.
+- Launch through authorized game launchers.
+- Display game status.
+- Support user-configured keyboard shortcuts.
+
+Respect game rules and anti-cheat systems.
+
+## MODULE 8 — APP AND WEBSITE USAGE INTELLIGENCE
+
+Build an opt-in application awareness module.
+
+Detect:
+- Installed applications.
+- Running applications.
+- Active window.
+- Currently open websites.
+- Browser tabs.
+- Recently used applications when permitted.
+- Usage history.
+
+Show monitoring indicators and provide pause, stop and delete-history controls.
+
+## MODULE 9 — UNIVERSAL VOICE COMMANDS
+
+Examples:
+
+"August, open WhatsApp."
+
+"August, call Hasan."
+
+"August, answer my incoming call."
+
+"August, open TikTok."
+
+"August, search YouTube for this song."
+
+"August, open my GitHub repository."
+
+"August, find a free adventure movie."
+
+"August, find where I can legally watch this movie."
+
+"August, open my email and summarize important messages."
+
+"August, stop all automation."
+
+Support natural Bangla and English commands.
+
+## MODULE 10 — ULTRA FAST INTELLIGENCE
+
+This is a top priority.
+
+Implement:
+- Fast intent classification.
+- Lightweight command routing.
+- Local knowledge retrieval.
+- Semantic caching.
+- Parallel research.
+- Streaming responses.
+- Background execution.
+- Persistent task queues.
+- API request optimization.
+- Duplicate request prevention.
+- Error recovery.
+- Response verification.
+
+Use the fastest suitable model for simple commands and more capable reasoning for complex tasks.
+
+Never conduct unnecessary internet research for information already available in memory.
+
+Never invent successful actions.
+
+## MODULE 11 — CENTRAL PERMISSION MANAGER
+
+Create per-application permissions.
+
+Support:
+- View only.
+- Read and search.
+- Launch and navigate.
+- Interact.
+- Send or publish with confirmation.
+- Calling permissions.
+- Screen awareness.
+- Microphone awareness.
+
+Ask for approval before sensitive or irreversible operations.
+
+## MODULE 12 — UNIFIED CONTROL DASHBOARD
+
+Add:
+- Apps
+- Websites
+- Calls
+- Email
+- Games
+- Entertainment
+- GitHub
+- Browser
+- Background Tasks
+- Knowledge Brain
+- Usage History
+- Permissions
+- Automation Settings
+
+Maintain the futuristic J.A.R.V.I.S. visual identity and voice-first interface.
+
+## FINAL DEVELOPMENT REQUIREMENTS
+
+1. Audit existing code before modifications.
+2. Produce a feature and dependency report.
+3. Identify which integrations require API keys or OAuth.
+4. Implement each module incrementally.
+5. Reuse existing backend infrastructure.
+6. Test on real installed applications.
+7. Test calling and browser workflows.
+8. Test voice commands in Bangla and English.
+9. Measure response latency.
+10. Verify every action.
+11. Preserve all existing features.
+12. Report unsupported platform features honestly.
+
+The final result must be a real working Universal AI Assistant, not a UI prototype or simulated automation.
+
+# J.A.R.V.I.S. CROSS-DEVICE UNIVERSAL AI AGENT
+## WINDOWS PC + ANDROID + UNIVERSAL APP CONTROL
+
+Build a complete cross-device autonomous AI system into my EXISTING J.A.R.V.I.S. project.
+
+USER REQUIREMENT:
+I want to control both my Windows PC and Android phone using natural Bangla and English voice commands.
+
+IMPORTANT:
+Do not rebuild my existing application from scratch. First inspect and audit the entire codebase. Preserve all existing features, UI, authentication, Firebase, Firestore, Gemini integration, voice engine, knowledge engine and desktop companion.
+
+### 1. CENTRAL AI BRAIN
+
+Create one central intelligence engine that coordinates both devices.
+
+Responsibilities:
+- Understand voice commands.
+- Understand user intentions.
+- Plan multi-step tasks.
+- Select the correct device.
+- Select the correct application.
+- Execute actions.
+- Verify results.
+- Remember useful information.
+- Synchronize task status across devices.
+
+### 2. WINDOWS PC AGENT
+
+Upgrade existing Node.js Desktop Companion and Python Windows Agent.
+
+Features:
+- Application discovery and launching.
+- Mouse and keyboard control.
+- Window management.
+- Screen understanding.
+- Browser automation.
+- Website interaction.
+- File management.
+- Game launching and supported controls.
+- Desktop notifications.
+- Audio and media controls.
+
+### 3. ANDROID COMPANION APK
+
+Build a native Android application using Kotlin.
+
+Implement:
+- Android application discovery.
+- App launching using intents.
+- Authorized Accessibility Service.
+- Notification Listener Service.
+- MediaSession integration.
+- User-approved MediaProjection screen sharing.
+- Contacts access with permission.
+- Supported phone-call management.
+- Deep links and app navigation.
+- Device status and connectivity.
+- Battery-aware background scheduling.
+- Secure device pairing.
+
+Do not bypass Android permission requirements or battery restrictions.
+
+### 4. UNIVERSAL APPLICATION INTEGRATION
+
+Support integrations for:
+
+WhatsApp, Facebook, Messenger, Instagram, TikTok, Snapchat, Telegram, Discord, Gmail, GitHub, Chrome, Firefox, Edge, YouTube, Spotify, Windows applications and installed Android applications.
+
+Use the following integration priority:
+
+1. Official API.
+2. Official SDK.
+3. Android Intents and Deep Links.
+4. Browser automation.
+5. Authorized Accessibility/UI automation.
+6. Manual fallback.
+
+Create a reusable application integration registry with capability detection.
+
+### 5. UNIVERSAL CALL MANAGER
+
+Build a unified call-management interface.
+
+Features:
+- Detect supported incoming calls.
+- Display caller and application.
+- Notify both devices.
+- Answer or decline when supported.
+- Initiate authorized calls.
+- Mute and unmute where supported.
+- Manage supported audio/video controls.
+- End calls.
+- Synchronize call status.
+
+Do not claim universal calling support. Respect individual platform limitations and Android Telecom restrictions.
+
+### 6. CROSS-DEVICE COMMUNICATION
+
+Connect both agents through Firebase.
+
+Create:
+- Device Registry.
+- Device Pairing.
+- Device Commands.
+- Device Events.
+- Device Permissions.
+- Task Queue.
+- Task Results.
+- Device Status.
+- Notification Events.
+
+Use Firebase Authentication, Firestore and real-time synchronization. Use secure authenticated transport for sensitive commands.
+
+Every command must have:
+- Unique command ID.
+- Source device.
+- Target device.
+- Action.
+- Permission requirements.
+- Execution status.
+- Timestamp.
+- Result.
+- Error information.
+
+Prevent duplicate execution.
+
+### 7. VOICE COMMAND EXAMPLES
+
+"August, open WhatsApp on my phone."
+
+"August, open Chrome on my PC."
+
+"August, play music on my phone."
+
+"August, find a free adventure movie."
+
+"August, open my GitHub project."
+
+"August, tell me what apps are running on my PC."
+
+"August, show my phone notifications on PC."
+
+"August, search for a movie and find a legal free streaming platform."
+
+"August, stop all running tasks."
+
+The AI must understand natural Bangla and English.
+
+### 8. UNIVERSAL KNOWLEDGE ENGINE
+
+Connect the central brain with:
+- Google Search.
+- YouTube Data API.
+- Official application documentation.
+- GitHub API.
+- Public websites.
+- Knowledge database.
+- Semantic search.
+- Research history.
+
+Save verified research for faster future answers.
+
+### 9. ULTRA-FAST ENGINE
+
+Prioritize speed.
+
+Implement:
+- Local command classification.
+- Lightweight intent routing.
+- Semantic cache.
+- Parallel research.
+- Streaming responses.
+- Fast device messaging.
+- Background task processing.
+- Efficient API usage.
+- Duplicate request prevention.
+- Error recovery.
+
+Use the smallest suitable reasoning model for simple commands and more capable reasoning for complex tasks.
+
+### 10. AUTONOMOUS BACKGROUND TASKS
+
+Allow scheduled and background tasks on both devices.
+
+Examples:
+- Scheduled research.
+- Knowledge updates.
+- Task reminders.
+- Authorized application monitoring.
+- Notification forwarding.
+- Project status checks.
+
+Handle Android battery optimization and Windows sleep/offline conditions correctly. Never promise execution while a device is powered off or disconnected.
+
+### 11. UNIFIED FUTURISTIC DASHBOARD
+
+Add:
+- PC Control.
+- Android Control.
+- Universal Apps.
+- Browser.
+- Calling.
+- Email.
+- Games.
+- Entertainment.
+- GitHub.
+- Knowledge Brain.
+- Background Tasks.
+- Device Status.
+- Permissions.
+- Automation History.
+
+Preserve the existing J.A.R.V.I.S. visual identity.
+
+### 12. SECURITY
+
+- Secure device pairing.
+- Per-device authorization.
+- Explicit microphone and screen permissions.
+- Approval for sensitive operations.
+- No hidden monitoring.
+- No credential collection.
+- Immediate Stop All.
+- Complete execution logs.
+
+### 13. DEVELOPMENT AND TESTING
+
+Before implementation:
+1. Audit the complete existing project.
+2. Identify existing modules and reusable components.
+3. Identify missing APIs, dependencies and permissions.
+4. Prepare a phased implementation plan.
+
+Then:
+1. Upgrade the Windows agent.
+2. Develop the Android companion.
+3. Implement cross-device synchronization.
+4. Integrate application skills.
+5. Implement calling capabilities.
+6. Integrate the knowledge engine.
+7. Optimize response speed.
+8. Test all supported workflows.
+
+Do not delete existing functionality.
+Do not simulate successful actions.
+Do not claim unsupported integrations work.
+Deliver real, tested implementations and document all limitations.
+
+
+# J.A.R.V.I.S. Universal App Discovery & Permission-Based Control System
+
+Upgrade my existing J.A.R.V.I.S. project. Do not rebuild the application or remove existing features. Audit the existing codebase first and integrate this system into the current architecture.
+
+## 1. Automatic App Discovery
+- Detect newly installed applications on Windows and Android.
+- Detect app updates and uninstallations.
+- Identify app name, package ID, version, platform and available launch methods.
+- Notify me through voice and UI when a new application is detected.
+- Never silently grant control permissions.
+
+## 2. Voice Permission Requests
+J.A.R.V.I.S. should say:
+
+"Sir, I detected a new application: [App Name]. Would you like me to learn about this application and enable supported controls?"
+
+Provide:
+- Allow
+- Deny
+- Learn Information Only
+- Allow Limited Control
+- Manage Permissions
+
+Remember my approval settings for each app, but never treat permission to learn information as permission to control the app.
+
+## 3. App Knowledge System
+When I approve information collection:
+- Research the application's official documentation and verified sources.
+- Understand its purpose, features, supported commands and limitations.
+- Save verified information in the existing Firebase Firestore knowledge system.
+- Store source URLs, last verified date, app version and platform.
+- Update information when the app changes.
+- Avoid duplicate knowledge entries.
+- Clearly mark unverified information.
+
+## 4. Universal App Control
+When I authorize control, J.A.R.V.I.S. should support available operations such as:
+- Open and close applications.
+- Navigate supported screens.
+- Click buttons and menus.
+- Type text and search.
+- Scroll and interact with supported UI elements.
+- Launch games and use supported game controls.
+- Read visible screen content when I authorize screen access.
+- Execute voice commands in English and Bangla.
+
+Use the best available integration:
+1. Official APIs and SDKs.
+2. Windows application automation and browser automation.
+3. Android Intents and Deep Links.
+4. User-authorized Android Accessibility Service.
+5. Other permitted UI automation methods.
+
+Do not promise unsupported controls.
+
+## 5. Voice Commands
+Examples:
+- "Jarvis, open my new application."
+- "Jarvis, learn this app."
+- "Jarvis, add this app to your knowledge."
+- "Jarvis, control this app."
+- "Jarvis, open Minecraft and launch my world."
+- "Jarvis, search for something in this app."
+- "Jarvis, stop controlling this app."
+
+Understand natural Bangla, Banglish and English commands.
+
+## 6. App Permission Dashboard
+Create a dedicated App Manager showing:
+- Installed applications.
+- Recently detected apps.
+- Learned applications.
+- Authorized applications.
+- Permission status.
+- Available controls.
+- Knowledge sources.
+- Last activity.
+- Revoke Permission button.
+- Forget App Knowledge option.
+
+Allow separate permissions for knowledge collection, screen reading, clicking, typing, calling and other sensitive actions.
+
+## 7. Security
+- Ask before granting permissions.
+- Ask for confirmation before sending messages, making calls, purchases, deleting data or performing sensitive actions.
+- Never bypass app security, authentication or subscription restrictions.
+- Show visible indicators during screen access and automation.
+- Provide an immediate Stop All command.
+- Never collect passwords or private information unnecessarily.
+
+## 8. Cross-Device Support
+Integrate with the existing Firebase Authentication and Firestore architecture.
+
+Support both:
+- Windows PC Agent.
+- Native Android Companion.
+
+Synchronize approved app knowledge and permissions securely across my authenticated devices.
+
+## 9. Important
+- Preserve all existing J.A.R.V.I.S. features.
+- Do not replace Firebase with PostgreSQL.
+- Reuse existing Node.js Desktop Companion and Python Windows Agent where appropriate.
+- Use Android native Kotlin integration.
+- Implement incrementally, test on real devices and report unsupported capabilities honestly.
+
+The goal: J.A.R.V.I.S. should discover, learn about and control applications only within the permissions I explicitly grant.
+
+# J.A.R.V.I.S. Universal Website Scanner & Bug Detection Studio
+
+Upgrade my existing J.A.R.V.I.S. AI system. Preserve all existing features and audit the codebase before implementation.
+
+Build a professional Website Intelligence and Security Testing Studio.
+
+## 1. Website Scanner
+Allow me to provide a website URL or domain through voice or text.
+
+J.A.R.V.I.S. should:
+- Inspect publicly accessible website pages.
+- Map website structure and navigation.
+- Identify broken links and missing resources.
+- Detect JavaScript console errors.
+- Detect failed network requests.
+- Identify layout and responsive design problems.
+- Test supported forms and navigation without submitting real data.
+- Check loading performance.
+- Identify accessibility problems.
+- Inspect SEO and metadata.
+- Generate a complete scan report.
+
+## 2. Bug Detection Engine
+Identify and classify:
+- Frontend rendering bugs.
+- JavaScript errors.
+- CSS layout issues.
+- Broken buttons and links.
+- Form validation problems.
+- API integration errors.
+- Mobile responsiveness issues.
+- Performance bottlenecks.
+- Compatibility problems.
+
+For every finding provide:
+- Issue title.
+- Severity.
+- Affected page.
+- Steps to reproduce.
+- Evidence and screenshots where appropriate.
+- Likely cause.
+- Suggested solution.
+- Confidence level.
+
+## 3. Security Audit
+Only perform active security testing on domains I own or have explicit authorization to test.
+
+Include safe checks for:
+- HTTPS and TLS configuration.
+- Security headers.
+- Cookie security settings.
+- Exposed sensitive information.
+- Outdated software and vulnerable dependencies.
+- Authentication and session configuration.
+- Access-control configuration.
+- Common web security misconfigurations.
+- OWASP Top 10 security review.
+
+Do not exploit vulnerabilities, access private data, bypass authentication, perform destructive tests or conduct denial-of-service testing.
+
+Use passive checks for third-party websites without authorization.
+
+## 4. Automatic Fixing Studio
+For websites and source code I own or am authorized to modify:
+- Suggest code fixes.
+- Generate corrected code.
+- Show before-and-after differences.
+- Create a backup before modifications.
+- Apply changes only after my approval.
+- Run tests after fixing.
+- Provide rollback functionality.
+
+Never modify external websites without explicit authorization.
+
+## 5. Browser Automation
+Integrate Playwright or an appropriate browser automation engine.
+
+Support:
+- Open pages.
+- Navigate menus.
+- Click buttons.
+- Scroll pages.
+- Capture screenshots.
+- Inspect DOM.
+- Check console and network errors.
+- Test different viewport sizes.
+
+Use isolated browser sessions and safe testing data.
+
+## 6. Website Knowledge
+Save scan reports, findings, fixes, source references and scan history in the existing Firebase Firestore database.
+
+Allow me to compare previous scans and identify newly introduced problems.
+
+## 7. Voice Commands
+Support:
+- "Jarvis, scan this website."
+- "Find all bugs on this website."
+- "Check website security."
+- "Test mobile responsiveness."
+- "Find performance problems."
+- "Explain this error."
+- "Fix this bug in my website."
+- "Run the tests again."
+
+Understand English, Bangla and Banglish.
+
+## 8. Website Scanner Dashboard
+Create:
+- URL input.
+- Scan type selector.
+- Scan progress.
+- Findings dashboard.
+- Severity classification.
+- Screenshots and evidence.
+- Fix suggestions.
+- Scan history.
+- Exportable reports.
+- Authorization confirmation.
+
+## 9. Architecture
+Integrate into the existing J.A.R.V.I.S. architecture, Firebase Auth and Firestore.
+
+Preserve existing Node.js Desktop Companion, Python Windows Agent, Android Companion and existing AI functionality.
+
+Build incrementally. Test each module and never claim a scan or fix succeeded without verifying its result.
+
+
+# J.A.R.V.I.S. Universal Search Engine & Knowledge Intelligence Brain
+
+Upgrade my existing J.A.R.V.I.S. AI assistant with a powerful search engine and independent knowledge intelligence system.
+
+IMPORTANT: Audit the existing codebase first. Preserve all existing features, Firebase Authentication, Firestore, Gemini integration, Windows Agent and Android Companion. Do not rebuild the project.
+
+## 1. Universal Search Engine
+
+Create a unified search engine that can search:
+- Google Search through supported official integrations.
+- Bing Search through supported APIs.
+- Brave Search through supported APIs.
+- Other available search providers.
+- Public websites and documentation.
+- YouTube videos and public video information.
+- News, images and educational resources.
+- Software, applications and technology information.
+
+Use official APIs or permitted search integrations. Respect provider terms, rate limits, robots.txt and website restrictions. Do not depend on unauthorized scraping.
+
+## 2. Independent Web Crawler
+
+Build a controlled crawler that can:
+- Discover publicly accessible webpages.
+- Follow permitted links.
+- Read publicly available page content.
+- Extract titles, descriptions, metadata and publication dates.
+- Detect updated webpages.
+- Respect robots.txt and crawl delays.
+- Avoid login-protected and private content.
+- Maintain a list of indexed URLs.
+
+Do not attempt to crawl the entire internet. Build a scalable index from permitted sources.
+
+## 3. Search Index & Ranking Engine
+
+Develop:
+- Full-text search.
+- Keyword search.
+- Semantic search.
+- Vector database retrieval.
+- Query understanding.
+- Search result ranking.
+- Duplicate detection.
+- Language detection.
+- Relevance scoring.
+- Freshness scoring.
+- Source reliability assessment.
+
+Return the most relevant results rather than simply the largest number of results.
+
+## 4. AI Knowledge Intelligence
+
+Connect the search engine to the Gemini reasoning system.
+
+When I ask a question:
+1. Understand my question.
+2. Check existing knowledge and cached answers.
+3. Search externally only when necessary.
+4. Retrieve relevant documents.
+5. Compare information from multiple independent sources when appropriate.
+6. Identify conflicting or uncertain information.
+7. Generate a clear answer.
+8. Include source links and dates.
+9. Save useful verified information to my knowledge database.
+
+Never present an unverified claim as a confirmed fact.
+
+## 5. Persistent Knowledge Brain
+
+Use existing Firebase Firestore.
+
+Store:
+- Knowledge ID.
+- Topic and category.
+- Question and answer.
+- Source URLs.
+- Source publication dates.
+- Retrieval date.
+- Verification status.
+- Confidence score.
+- Language.
+- Related topics.
+- Last review date.
+
+Use embeddings and semantic retrieval where appropriate.
+
+Update outdated knowledge and avoid duplicate entries.
+
+## 6. Fast Answer Engine
+
+Make J.A.R.V.I.S. extremely responsive.
+
+- Check local knowledge first.
+- Use cached search results when still reliable.
+- Use lightweight routing for simple questions.
+- Avoid unnecessary Gemini calls.
+- Search multiple sources in parallel when useful.
+- Stream answers as they are generated.
+- Run lengthy research as background tasks.
+- Clearly distinguish instant answers from researched answers.
+
+Simple questions should not trigger a full research workflow.
+
+## 7. Voice Search
+
+Support English, Bangla and Banglish commands:
+
+- "Jarvis, search the internet."
+- "Find information about this topic."
+- "Search Google for this."
+- "Compare information from multiple sources."
+- "Find official documentation."
+- "Research this website."
+- "Save this information in your brain."
+- "What do you already know about this?"
+- "Update your knowledge."
+
+## 8. Research Studio
+
+Create a dedicated interface with:
+- Universal Search.
+- Search provider selection.
+- Research mode.
+- Source list.
+- AI-generated summaries.
+- Knowledge Library.
+- Saved research.
+- Search history.
+- Verification status.
+- Background research tasks.
+
+## 9. Knowledge Management
+
+Allow me to:
+- Search stored knowledge.
+- View saved sources.
+- Update information.
+- Remove outdated entries.
+- Compare old and new findings.
+- Export research reports.
+- Control automatic knowledge saving.
+
+Ask permission before saving personal or sensitive information.
+
+## 10. Final Requirements
+
+Build this as a modular system, not a replacement for my existing AI.
+
+Use:
+- Existing Firebase Authentication.
+- Existing Firestore database.
+- Gemini for reasoning.
+- Search APIs for external retrieval.
+- A controlled crawler for permitted public websites.
+- Vector search for semantic knowledge retrieval.
+
+Test search quality, source accuracy, latency, database performance and failure handling.
+
+The ultimate goal is:
+
+J.A.R.V.I.S. should search like a search engine, understand information like an AI researcher, remember verified knowledge like a knowledge database, and answer like a personal intelligent assistant.
+
+
+# J.A.R.V.I.S. Personal Memory, Secure Password Vault & Custom System Memory
+
+Upgrade my existing J.A.R.V.I.S. project without removing or rebuilding existing features.
+
+## 1. Personal AI Memory
+Allow me to save information through voice and text.
+
+Categories:
+- Personal information.
+- Preferences.
+- Projects.
+- Important dates.
+- Goals.
+- Instructions.
+- Conversation context.
+- Custom memories.
+
+Commands:
+- Remember this.
+- Save this information.
+- What do you remember about me?
+- Update my memory.
+- Forget this information.
+
+Ask for confirmation before saving important personal information.
+
+## 2. Secure Password Vault
+Build a separate encrypted password manager.
+
+Features:
+- Save website and app credentials.
+- Store usernames and passwords.
+- Store secure notes.
+- Organize entries by application and website.
+- Search saved entries.
+- Update and delete credentials.
+- Generate strong random passwords.
+- Copy credentials only after authentication.
+- Auto-lock after inactivity.
+- Support secure backup and recovery.
+
+Security requirements:
+- Use client-side authenticated encryption with a modern authenticated encryption algorithm such as AES-256-GCM.
+- Derive encryption keys using a suitable password-based key derivation function such as Argon2id.
+- Never store plaintext passwords.
+- Never save passwords in ordinary AI memory, conversation logs, analytics or general Firestore documents.
+- Keep encryption keys separate from stored encrypted data.
+- Require a master password or secure device authentication before revealing credentials.
+- Never send stored passwords to Gemini or external search providers.
+- Never speak passwords aloud by default.
+- Provide secure recovery guidance and explain that losing the master key may make encrypted data unrecoverable.
+
+## 3. Custom System Memory
+Allow me to create my own instructions and rules.
+
+Examples:
+- Always respond in my preferred language.
+- Remember my development architecture.
+- Ask before changing important project files.
+- Use my preferred UI style.
+- Follow my custom workflow.
+
+Separate user preferences from system security rules. User-created instructions must never override security protections.
+
+## 4. Memory Dashboard
+Create:
+- Personal Memory.
+- Secure Password Vault.
+- Custom Instructions.
+- Project Memory.
+- Saved Information.
+- Search and filtering.
+- Edit and delete controls.
+- Export and backup options.
+- Memory activity history.
+
+## 5. Voice Integration
+Support Bangla, Banglish and English commands.
+
+Examples:
+- Jarvis, remember this.
+- Jarvis, save this login securely.
+- Jarvis, find my saved account.
+- Jarvis, update my instructions.
+- Jarvis, lock my password vault.
+- Jarvis, show my saved memories.
+
+## 6. Existing Architecture
+- Preserve Firebase Authentication and Firestore.
+- Keep existing Gemini integration.
+- Do not replace existing database architecture.
+- Use encrypted vault data, never plaintext credentials.
+- Implement and test each feature independently.
+- Audit existing security before deployment.
+
+# J.A.R.V.I.S. — FUTURE-EXPANDABLE AUTONOMOUS AI ECOSYSTEM
+## Master Architecture & Implementation Specification
+
+MISSION:
+
+Transform my existing J.A.R.V.I.S. project into a future-expandable personal AI ecosystem that can understand, research, create new skills, operate authorized applications, connect devices, automate workflows and support future technologies.
+
+This is an upgrade to my existing project, NOT a new application.
+
+==================================================
+1. NON-NEGOTIABLE PROJECT PRESERVATION
+==================================================
+
+Before making any modifications:
+
+- Inspect the complete existing repository.
+- Identify the frontend, backend, database, AI providers, authentication, voice engine and desktop agents.
+- Map existing features and dependencies.
+- Identify broken functionality and technical debt.
+- Create a full backup and Git checkpoint.
+- Produce an architecture diagram and implementation plan.
+- Do not delete, replace or silently disable working features.
+- Do not replace Firebase with PostgreSQL.
+- Reuse the existing Gemini integration.
+- Reuse the existing Node.js Desktop Companion and Python Windows Agent.
+- Integrate a native Kotlin Android Companion.
+- Preserve current UI and existing authentication.
+
+Do not begin a full rewrite.
+
+==================================================
+2. CENTRAL INTELLIGENCE CORE
+==================================================
+
+Create one central J.A.R.V.I.S. Intelligence Core.
+
+Responsibilities:
+
+- Natural language understanding.
+- Bangla, Banglish and English understanding.
+- Voice command processing.
+- Intent detection.
+- Context management.
+- AI model routing.
+- Memory retrieval.
+- Knowledge retrieval.
+- Task planning.
+- Agent orchestration.
+- Tool selection.
+- Result verification.
+- Error recovery.
+
+Use a model-independent provider architecture.
+
+Gemini should remain the existing primary AI provider. Add support for other providers through configurable adapters without hardcoding one model into the entire system.
+
+The AI Core must distinguish between:
+- Known information.
+- Retrieved information.
+- Unverified information.
+- Executed actions.
+- Planned actions.
+
+Never claim an action succeeded without verifying its result.
+
+==================================================
+3. MULTI-AGENT ORCHESTRATION
+==================================================
+
+Build a central Agent Manager with specialized agents:
+
+- Research Agent.
+- Development Agent.
+- Bug Fixing Agent.
+- Website Security Agent.
+- Creative Agent.
+- Device Control Agent.
+- File Management Agent.
+- Communication Agent.
+- Personal Assistant Agent.
+- Automation Agent.
+
+Each agent must have:
+- Defined responsibilities.
+- Registered tools.
+- Permission requirements.
+- Execution limits.
+- Timeout handling.
+- Logs.
+- Result validation.
+- Cancellation support.
+
+Agents must communicate through a structured internal task protocol.
+
+Do not give every agent unrestricted access to all tools.
+
+==================================================
+4. SELF-CREATING SKILLS ENGINE
+==================================================
+
+This is a major priority.
+
+Build a Skill Development System that can:
+
+- Understand my requested new skill.
+- Design a skill architecture.
+- Generate source code.
+- Create a skill manifest.
+- Identify dependencies.
+- Define required permissions.
+- Generate tests.
+- Run tests in an isolated sandbox.
+- Detect errors.
+- Suggest fixes.
+- Create a new skill version.
+- Request approval.
+- Install approved skills.
+- Update and rollback skills.
+- Disable or uninstall skills.
+
+Skill manifest should include:
+
+- Unique skill ID.
+- Name.
+- Description.
+- Version.
+- Author or generator.
+- Required tools.
+- Required permissions.
+- Dependencies.
+- Supported platforms.
+- Input schema.
+- Output schema.
+- Test results.
+- Signature or integrity information.
+
+Create a Skill Registry with states:
+
+Draft, Generated, Testing, Awaiting Approval, Installed, Disabled, Update Available, Failed and Uninstalled.
+
+Skills must use least-privilege permissions.
+
+Generated code must run in a sandbox before installation.
+
+Never allow a generated skill to silently change the central security system, obtain administrator privileges or grant itself permissions.
+
+==================================================
+5. UNIVERSAL DEVICE ADAPTER ENGINE
+==================================================
+
+Create a standard device adapter interface.
+
+Support current devices:
+
+- Windows PC.
+- Android phone.
+- Supported web browsers.
+
+Prepare future adapters for:
+
+- Smart TVs.
+- Smart home devices.
+- IoT hardware.
+- Wearables.
+- Linux.
+- macOS.
+- Other supported operating systems.
+
+Each adapter should expose:
+
+- Device identification.
+- Capability discovery.
+- Authentication.
+- Connection status.
+- Permission information.
+- Available commands.
+- Execution.
+- Result reporting.
+- Disconnect and revoke operations.
+
+Use official APIs, supported SDKs and authorized platform permissions.
+
+New devices should be added through adapters rather than modifying the central AI Core.
+
+==================================================
+6. UNIVERSAL APPLICATION CONTROL
+==================================================
+
+Build an application integration registry.
+
+Support available integration methods:
+
+1. Official API or SDK.
+2. Deep Links and Intents.
+3. Browser automation.
+4. Authorized UI automation.
+5. Supported native device controls.
+
+Application capabilities must be discovered and documented.
+
+Do not claim universal control when an application does not expose the required functionality.
+
+Require confirmation for sensitive actions such as sending messages, placing calls, purchases and deleting data.
+
+==================================================
+7. UNIVERSAL SEARCH AND KNOWLEDGE ENGINE
+==================================================
+
+Implement:
+
+- Multiple search provider adapters.
+- Public website discovery.
+- Controlled web crawling.
+- Full-text indexing.
+- Semantic search.
+- Vector retrieval.
+- Research workflows.
+- Source verification.
+- Duplicate detection.
+- Freshness checks.
+- Knowledge updates.
+
+Store useful verified information in Firebase.
+
+Every research record should include its source, retrieval date, verification state and relevant publication date.
+
+Respect website restrictions and provider terms.
+
+==================================================
+8. MEMORY AND SECURE PERSONAL VAULT
+==================================================
+
+Separate:
+
+- Personal AI Memory.
+- Project Memory.
+- System Preferences.
+- Knowledge Base.
+- Skill Memory.
+- Task History.
+- Secure Password Vault.
+
+Use Firestore for appropriate application data.
+
+The Password Vault must use client-side encryption, secure key derivation, authentication and automatic locking.
+
+Never expose plaintext passwords to Gemini, logs, analytics or ordinary memory documents.
+
+==================================================
+9. AUTONOMOUS TASK ENGINE
+==================================================
+
+Support voice commands and background tasks.
+
+Task lifecycle:
+
+Pending, Planning, Awaiting Approval, Running, Paused, Completed, Failed and Cancelled.
+
+Capabilities:
+
+- Task planning.
+- Task decomposition.
+- Scheduled execution.
+- Event-triggered workflows.
+- Retry handling.
+- Progress reporting.
+- Cancellation.
+- Recovery after restart.
+- Cross-device task synchronization.
+
+Do not execute sensitive or irreversible operations without appropriate confirmation.
+
+A device that is offline or powered off cannot execute its local tasks.
+
+==================================================
+10. DEVELOPMENT AND CREATIVE STUDIOS
+==================================================
+
+Build modular studios for:
+
+- Web Development.
+- Android Development.
+- Windows Software Development.
+- API Development.
+- Database Tools.
+- Bug Fixing.
+- Website Testing.
+- Website Security Auditing.
+- 2D Image Studio.
+- 3D Studio.
+- Video Studio.
+- Audio Studio.
+- Document Studio.
+- Research Studio.
+
+Each studio should be independently testable and extendable.
+
+==================================================
+11. SELF-DIAGNOSTICS AND UPDATES
+==================================================
+
+J.A.R.V.I.S. should monitor its own health.
+
+Detect:
+
+- Module failures.
+- API errors.
+- Database connection problems.
+- Voice recognition errors.
+- Device connection problems.
+- Skill execution failures.
+- Performance regressions.
+
+It may suggest repairs and prepare patches.
+
+Before modifying production code:
+- Create a backup.
+- Show a diff.
+- Run tests.
+- Request approval.
+- Provide rollback.
+
+Never allow uncontrolled self-modification.
+
+==================================================
+12. SECURITY AND GOVERNANCE
+==================================================
+
+Create a central permission manager.
+
+Separate permissions for:
+
+- Memory.
+- File access.
+- Screen access.
+- Microphone.
+- Camera.
+- Application control.
+- Browser automation.
+- Calling.
+- Messaging.
+- Password access.
+- Network access.
+- Device administration.
+
+Provide:
+
+- Visible activity indicators.
+- Audit logs.
+- Permission revocation.
+- Stop All.
+- Secure authentication.
+- Sandboxed skill execution.
+- Rate limits.
+- Sensitive-action confirmation.
+- Backup and recovery.
+
+Do not bypass operating system security, app authentication, paywalls or anti-cheat systems.
+
+==================================================
+13. TECHNICAL ARCHITECTURE
+==================================================
+
+Preserve and reuse existing technologies.
+
+Existing foundation:
+- Existing frontend framework.
+- Existing Firebase Authentication.
+- Existing Firestore database.
+- Existing Gemini integration.
+- Existing Node.js Desktop Companion.
+- Existing Python Windows Agent.
+
+Add modular services:
+- Central AI Core.
+- Agent Manager.
+- Skill Registry.
+- Skill Builder.
+- Device Adapter Manager.
+- Permission Manager.
+- Task Queue.
+- Search and Knowledge Engine.
+- Secure Vault.
+- Diagnostics Engine.
+
+Android:
+- Native Kotlin Companion.
+- Android Intents.
+- Authorized Accessibility Service.
+- Notification Listener.
+- MediaSession.
+- Supported device APIs.
+
+Use authenticated communication, unique task IDs, idempotency, secure secret handling and structured logs.
+
+==================================================
+14. IMPLEMENTATION STRATEGY
+==================================================
+
+Implement in independent phases.
+
+Phase 1: Existing Codebase Audit and Preservation.
+
+Phase 2: Central Intelligence Core.
+
+Phase 3: Agent Orchestration.
+
+Phase 4: Skill Builder and Skill Registry.
+
+Phase 5: Device Adapter Architecture.
+
+Phase 6: Windows and Android Integration.
+
+Phase 7: Search and Knowledge Engine.
+
+Phase 8: Memory and Secure Vault.
+
+Phase 9: Autonomous Task Engine.
+
+Phase 10: Development, Creative and Security Studios.
+
+Phase 11: Self-Diagnostics and Future Compatibility.
+
+Phase 12: Full Testing and Stable Release.
+
+For every phase:
+- Identify existing files to change.
+- Explain why each change is required.
+- Create backups.
+- Show file-level diffs.
+- Implement incrementally.
+- Run automated tests.
+- Perform real-device tests where applicable.
+- Report passed and failed tests.
+- Document limitations.
+- Do not move to the next major phase if critical tests fail.
+
+==================================================
+15. FINAL VISION
+==================================================
+
+J.A.R.V.I.S. should become:
+
+One Central AI Brain.
+Multiple Specialized Agents.
+A Self-Creating Skills System.
+Universal Device Connectivity.
+Persistent Personal Memory.
+Universal Search and Knowledge.
+Autonomous Task Execution.
+Expandable Technology Architecture.
+
+The system should be modular, secure, maintainable and ready for future technologies.
+
+Most importantly:
+
+DO NOT REBUILD MY PROJECT.
+
+UPGRADE MY EXISTING PROJECT.
+
+PRESERVE EVERYTHING THAT WORKS.
+
+MAKE EVERY NEW MODULE TESTABLE, REVERSIBLE AND EXTENDABLE.

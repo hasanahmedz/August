@@ -29,6 +29,11 @@ export interface ResolvedLaunchIntent {
   appName?: string;
 }
 
+import type {
+  CompanionConnectionStatus,
+  DisplayCaptureSupportStatus,
+  OcrCaptureOptions,
+} from '../types/assistant';
 import {
   parseLocalCommand,
   resolveWebTarget,
@@ -143,20 +148,156 @@ export async function readBrowserTelemetry(): Promise<{
   };
 }
 
+let stickyDisplayCapturePolicyBlocked = false;
+let stickyDisplayCapturePolicyReason = '';
+const displayCapturePolicyListeners = new Set<(status: DisplayCaptureSupportStatus) => void>();
+
+export class DisplayCapturePolicyError extends Error {
+  public readonly policyBlocked = true;
+  constructor(message: string) {
+    super(message);
+    this.name = 'DisplayCapturePolicyError';
+  }
+}
+
+export function isDisplayCapturePolicyError(err: unknown): boolean {
+  if (err instanceof DisplayCapturePolicyError) return true;
+  if (!err || (typeof err !== 'object' && typeof err !== 'string')) return false;
+  const msg = (
+    typeof err === 'string'
+      ? err
+      : String((err as { message?: unknown }).message || '')
+  ).toLowerCase();
+  const name =
+    typeof err === 'object'
+      ? String((err as { name?: unknown }).name || '').toLowerCase()
+      : '';
+  if (
+    msg.includes('permissions policy') ||
+    msg.includes('feature policy') ||
+    msg.includes('disallowed by permissions') ||
+    (msg.includes('display-capture') && (msg.includes('disallow') || msg.includes('denied') || msg.includes('block')))
+  ) {
+    return true;
+  }
+  if (name === 'notallowederror' && msg.includes('policy')) {
+    return true;
+  }
+  return false;
+}
+
+export function markDisplayCapturePolicyBlocked(reason?: string): DisplayCaptureSupportStatus {
+  stickyDisplayCapturePolicyBlocked = true;
+  stickyDisplayCapturePolicyReason =
+    reason ||
+    'Browser display-capture is blocked by the Google AI Studio Preview permissions policy. Use the Windows Desktop Companion for native screen capture and local OCR.';
+  const status = detectDisplayCaptureSupport();
+  displayCapturePolicyListeners.forEach((cb) => cb(status));
+  return status;
+}
+
+export function subscribeDisplayCaptureSupport(
+  cb: (status: DisplayCaptureSupportStatus) => void
+): () => void {
+  displayCapturePolicyListeners.add(cb);
+  cb(detectDisplayCaptureSupport());
+  return () => {
+    displayCapturePolicyListeners.delete(cb);
+  };
+}
+
+export function detectDisplayCaptureSupport(): DisplayCaptureSupportStatus {
+  const inIframe =
+    typeof window !== 'undefined' &&
+    (() => {
+      try {
+        return window.self !== window.top;
+      } catch {
+        return true;
+      }
+    })();
+
+  if (stickyDisplayCapturePolicyBlocked) {
+    return {
+      supported: false,
+      policyBlocked: true,
+      inIframe,
+      reason:
+        stickyDisplayCapturePolicyReason ||
+        'Browser display-capture is blocked by the Google AI Studio Preview permissions policy. Use the Windows Desktop Companion (jarvis-companion.mjs) instead.',
+    };
+  }
+
+  if (typeof document !== 'undefined') {
+    const doc = document as unknown as {
+      permissionsPolicy?: { allowsFeature?: (feature: string) => boolean };
+      featurePolicy?: { allowsFeature?: (feature: string) => boolean };
+    };
+    const policyApi = doc.permissionsPolicy || doc.featurePolicy;
+    if (policyApi && typeof policyApi.allowsFeature === 'function') {
+      try {
+        if (!policyApi.allowsFeature('display-capture')) {
+          stickyDisplayCapturePolicyBlocked = true;
+          stickyDisplayCapturePolicyReason =
+            'Browser display-capture is disabled by the Preview frame permissions policy. Start and connect the Windows Desktop Companion for native screen capture and local OCR.';
+          return {
+            supported: false,
+            policyBlocked: true,
+            inIframe,
+            reason: stickyDisplayCapturePolicyReason,
+          };
+        }
+      } catch {
+        // ignore unsupported permissionsPolicy introspection
+      }
+    }
+  }
+
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getDisplayMedia) {
+    return {
+      supported: false,
+      policyBlocked: false,
+      inIframe,
+      reason:
+        'Browser screen capture (getDisplayMedia) is unavailable in this environment. Use the Windows Desktop Companion instead.',
+    };
+  }
+
+  return {
+    supported: true,
+    policyBlocked: false,
+    inIframe,
+    reason: 'Optional browser screen capture fallback is available.',
+  };
+}
+
 export async function captureSingleScreenshot(): Promise<{
   dataUrl: string;
   width: number;
   height: number;
 }> {
-  if (!navigator.mediaDevices?.getDisplayMedia) {
-    throw new Error(
-      'Screen capture is not supported in this browser or context.'
-    );
+  const support = detectDisplayCaptureSupport();
+  if (!support.supported || support.policyBlocked) {
+    throw new DisplayCapturePolicyError(support.reason);
   }
-  const stream = await navigator.mediaDevices.getDisplayMedia({
-    video: { frameRate: 1 },
-    audio: false,
-  });
+
+  let stream: MediaStream;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: 1 },
+      audio: false,
+    });
+  } catch (err) {
+    if (isDisplayCapturePolicyError(err)) {
+      const blocked = markDisplayCapturePolicyBlocked(
+        err instanceof Error
+          ? `${err.message}. Use the Windows Desktop Companion (jarvis-companion.mjs) for native capture and OCR.`
+          : undefined
+      );
+      throw new DisplayCapturePolicyError(blocked.reason);
+    }
+    throw err;
+  }
 
   try {
     const video = document.createElement('video');
@@ -267,63 +408,382 @@ export async function createSubfolderInDirectory(
   return safeName;
 }
 
+export interface CompanionStatusSnapshot {
+  status: CompanionConnectionStatus;
+  connected: boolean;
+  diagnostic: string;
+  latencyMs?: number;
+  deviceId: string;
+  lastHeartbeatAt?: string;
+  pythonAgentReady?: boolean;
+  reconnectAttempt?: number;
+}
+
+export interface CompanionHttpHealthResult {
+  nodeHealthy: boolean;
+  pythonHealthy: boolean;
+  ocrAvailable?: boolean;
+  hostname?: string;
+  diagnostic?: string;
+}
+
+export function getOrCreateCompanionDeviceId(): string {
+  const storageKey = 'jarvis_companion_device_id_v1';
+  try {
+    const existing = localStorage.getItem(storageKey);
+    if (existing && existing.length >= 12) {
+      return existing;
+    }
+  } catch {
+    // ignore storage restriction
+  }
+  let generated = '';
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      generated = `pc_${crypto.randomUUID()}`;
+    } else if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      const bytes = new Uint8Array(12);
+      crypto.getRandomValues(bytes);
+      generated = `pc_${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
+    }
+  } catch {
+    // ignore
+  }
+  if (!generated) {
+    generated = `pc_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  }
+  try {
+    localStorage.setItem(storageKey, generated);
+  } catch {
+    // ignore
+  }
+  return generated;
+}
+
+const RECONNECT_BACKOFF_MS = [2000, 5000, 10000, 20000, 30000];
+
 export class DesktopCompanionBridge {
   private ws: WebSocket | null = null;
   private url: string;
   private pairingToken = '';
+  private deviceId: string;
+  private status: CompanionConnectionStatus = 'offline';
+  private diagnostic = 'Not connected yet. Start jarvis-companion.mjs on port 4849.';
+  private latencyMs: number | undefined;
+  private lastHeartbeatAt: string | undefined;
+  private pythonAgentReady: boolean | undefined;
+  private autoReconnectEnabled = false;
+  private manualDisconnect = false;
+  private authRejected = false;
+  private reconnectAttempt = 0;
+  private reconnectTimer: number | null = null;
+  private heartbeatTimer: number | null = null;
+  private connectInFlight: Promise<boolean> | null = null;
   private pendingRequests = new Map<
     string,
     { resolve: (res: CompanionResponse) => void; timeout: number }
   >();
+  private activeOcrRequestId: string | null = null;
   private onStatusChange: (connected: boolean) => void;
   private onEvent?: (eventName: string, payload: Record<string, unknown>) => void;
+  private onStatusSnapshot?: (snapshot: CompanionStatusSnapshot) => void;
 
   constructor(
     url: string,
     onStatusChange: (connected: boolean) => void,
-    onEvent?: (eventName: string, payload: Record<string, unknown>) => void
+    onEvent?: (eventName: string, payload: Record<string, unknown>) => void,
+    onStatusSnapshot?: (snapshot: CompanionStatusSnapshot) => void
   ) {
     this.url = url;
+    this.deviceId = getOrCreateCompanionDeviceId();
     this.onStatusChange = onStatusChange;
     this.onEvent = onEvent;
+    this.onStatusSnapshot = onStatusSnapshot;
   }
 
   public get connected(): boolean {
-    return this.ws?.readyState === WebSocket.OPEN;
+    return this.status === 'online' && this.ws?.readyState === WebSocket.OPEN;
   }
 
-  public setPairingToken(token?: string): void {
-    this.pairingToken = (token || '').trim();
-    if (this.ws?.readyState === WebSocket.OPEN && this.pairingToken) {
-      void this.sendCommand('auth', { token: this.pairingToken });
+  public getDeviceId(): string {
+    return this.deviceId;
+  }
+
+  public getSnapshot(): CompanionStatusSnapshot {
+    return {
+      status: this.status,
+      connected: this.connected,
+      diagnostic: this.diagnostic,
+      latencyMs: this.latencyMs,
+      deviceId: this.deviceId,
+      lastHeartbeatAt: this.lastHeartbeatAt,
+      pythonAgentReady: this.pythonAgentReady,
+      reconnectAttempt: this.reconnectAttempt,
+    };
+  }
+
+  private emitStatus(
+    nextStatus: CompanionConnectionStatus,
+    nextDiagnostic: string,
+    extra?: { latencyMs?: number; lastHeartbeatAt?: string; pythonAgentReady?: boolean }
+  ): void {
+    this.status = nextStatus;
+    this.diagnostic = nextDiagnostic;
+    if (extra?.latencyMs !== undefined) this.latencyMs = extra.latencyMs;
+    if (extra?.lastHeartbeatAt !== undefined) this.lastHeartbeatAt = extra.lastHeartbeatAt;
+    if (extra?.pythonAgentReady !== undefined) this.pythonAgentReady = extra.pythonAgentReady;
+    const isOnline = nextStatus === 'online' && this.ws?.readyState === WebSocket.OPEN;
+    this.onStatusChange(isOnline);
+    this.onStatusSnapshot?.({
+      status: this.status,
+      connected: isOnline,
+      diagnostic: this.diagnostic,
+      latencyMs: this.latencyMs,
+      deviceId: this.deviceId,
+      lastHeartbeatAt: this.lastHeartbeatAt,
+      pythonAgentReady: this.pythonAgentReady,
+      reconnectAttempt: this.reconnectAttempt,
+    });
+  }
+
+  private clearHeartbeat(): void {
+    if (this.heartbeatTimer !== null) {
+      window.clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
     }
   }
 
-  public connect(nextUrl?: string, pairingToken?: string): Promise<boolean> {
+  private clearReconnectTimer(): void {
+    if (this.reconnectTimer !== null) {
+      window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  }
+
+  private startHeartbeat(): void {
+    this.clearHeartbeat();
+    this.heartbeatTimer = window.setInterval(() => {
+      if (!this.ws || this.ws.readyState !== WebSocket.OPEN || this.status !== 'online') {
+        this.clearHeartbeat();
+        return;
+      }
+      const started = performance.now();
+      void this.sendRawCommand('ping', { ts: Date.now(), deviceId: this.deviceId }, 4000).then((res) => {
+        if (!res.ok) {
+          this.clearHeartbeat();
+          const closeSock = this.ws;
+          this.ws = null;
+          try {
+            closeSock?.close();
+          } catch {
+            // ignore
+          }
+          this.emitStatus(
+            'error',
+            'Desktop Companion heartbeat timed out (4s). Check that jarvis-companion.mjs is still running.'
+          );
+          this.scheduleReconnect();
+          return;
+        }
+        const rtt = Math.max(1, Math.round(performance.now() - started));
+        const pyReady =
+          typeof res.data?.pythonAgentReady === 'boolean'
+            ? res.data.pythonAgentReady
+            : this.pythonAgentReady;
+        this.emitStatus('online', this.diagnostic, {
+          latencyMs: rtt,
+          lastHeartbeatAt: new Date().toISOString(),
+          pythonAgentReady: pyReady,
+        });
+      });
+    }, 10000);
+  }
+
+  private scheduleReconnect(): void {
+    if (!this.autoReconnectEnabled || this.manualDisconnect || this.authRejected) return;
+    if (this.reconnectTimer !== null) return;
+    const idx = Math.min(this.reconnectAttempt, RECONNECT_BACKOFF_MS.length - 1);
+    const delay = RECONNECT_BACKOFF_MS[idx];
+    this.reconnectAttempt += 1;
+    this.reconnectTimer = window.setTimeout(() => {
+      this.reconnectTimer = null;
+      if (!this.manualDisconnect && this.autoReconnectEnabled && !this.connected) {
+        void this.connect();
+      }
+    }, delay);
+  }
+
+  public enableAutoConnect(enabled: boolean): void {
+    this.autoReconnectEnabled = enabled;
+    if (!enabled) {
+      this.clearReconnectTimer();
+    }
+  }
+
+  public setPairingToken(token?: string): void {
+    const cleaned = (token || '').trim();
+    const changed = cleaned !== this.pairingToken;
+    this.pairingToken = cleaned;
+    if (changed) {
+      this.authRejected = false;
+    }
+    if (this.ws?.readyState === WebSocket.OPEN && this.pairingToken) {
+      void this.performAuthHandshake();
+    }
+  }
+
+  private resolveDiagnosticForFailure(): string {
+    const isHttpsPage =
+      typeof window !== 'undefined' && window.location.protocol === 'https:';
+    const isLoopbackWs = /^ws:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/i.test(this.url);
+    if (isHttpsPage && isLoopbackWs) {
+      return `Unable to reach ${this.url}. Ensure jarvis-companion.mjs is running on this PC, Windows Firewall permits loopback ports 4849/4850, and your browser allows local loopback WebSockets from this HTTPS origin.`;
+    }
+    return `Companion unreachable at ${this.url}. Start jarvis-companion.mjs (port 4849) and verify no port conflict or Windows Firewall block.`;
+  }
+
+  private async performAuthHandshake(): Promise<CompanionResponse> {
+    const res = await this.sendRawCommand(
+      'auth',
+      {
+        token: this.pairingToken,
+        deviceId: this.deviceId,
+        clientOrigin: typeof window !== 'undefined' ? window.location.origin : '',
+      },
+      3500
+    );
+    return res;
+  }
+
+  public async probeHttpHealth(): Promise<CompanionHttpHealthResult> {
+    let httpBase = 'http://127.0.0.1:4849';
+    try {
+      const parsed = new URL(this.url.replace(/^ws:/i, 'http:').replace(/^wss:/i, 'https:'));
+      httpBase = `${parsed.protocol}//${parsed.host}`;
+    } catch {
+      // keep default
+    }
+
+    const fetchWithTimeout = async (url: string) => {
+      const ctrl = new AbortController();
+      const timer = window.setTimeout(() => ctrl.abort(), 1800);
+      try {
+        const res = await fetch(url, { signal: ctrl.signal });
+        if (!res.ok) return null;
+        return (await res.json()) as Record<string, unknown>;
+      } catch {
+        return null;
+      } finally {
+        window.clearTimeout(timer);
+      }
+    };
+
+    const [nodeHealth, pyHealth] = await Promise.all([
+      fetchWithTimeout(`${httpBase}/health`),
+      fetchWithTimeout('http://127.0.0.1:4850/health'),
+    ]);
+
+    return {
+      nodeHealthy: Boolean(nodeHealth?.ok),
+      pythonHealthy: Boolean(pyHealth?.ok || nodeHealth?.pythonAgentReady),
+      ocrAvailable:
+        typeof pyHealth?.ocrAvailable === 'boolean' ? pyHealth.ocrAvailable : undefined,
+      hostname:
+        typeof nodeHealth?.hostname === 'string'
+          ? nodeHealth.hostname
+          : typeof pyHealth?.hostname === 'string'
+          ? pyHealth.hostname
+          : undefined,
+      diagnostic: nodeHealth?.ok
+        ? 'Node Companion HTTP health responded.'
+        : this.resolveDiagnosticForFailure(),
+    };
+  }
+
+  public connect(
+    nextUrl?: string,
+    pairingToken?: string,
+    options?: { manual?: boolean }
+  ): Promise<boolean> {
     if (nextUrl) this.url = nextUrl;
     if (pairingToken !== undefined) this.pairingToken = pairingToken.trim();
-    this.disconnect();
+    if (options?.manual) {
+      this.manualDisconnect = false;
+      this.authRejected = false;
+      this.reconnectAttempt = 0;
+    }
 
-    return new Promise((resolve) => {
+    if (this.connectInFlight) {
+      return this.connectInFlight;
+    }
+
+    this.clearReconnectTimer();
+    this.teardownSocketOnly();
+    this.emitStatus('connecting', `Connecting & pairing with ${this.url}...`);
+
+    const promise = new Promise<boolean>((resolve) => {
+      let settled = false;
+      const finish = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        this.connectInFlight = null;
+        resolve(ok);
+      };
+
       try {
         const socket = new WebSocket(this.url);
         this.ws = socket;
 
         const timer = window.setTimeout(() => {
-          if (socket.readyState !== WebSocket.OPEN) {
-            socket.close();
-            this.onStatusChange(false);
-            resolve(false);
+          if (!settled) {
+            try {
+              socket.close();
+            } catch {
+              // ignore
+            }
+            if (this.ws === socket) this.ws = null;
+            this.emitStatus('error', this.resolveDiagnosticForFailure());
+            this.scheduleReconnect();
+            finish(false);
           }
-        }, 2500);
+        }, 3000);
 
         socket.onopen = () => {
           window.clearTimeout(timer);
-          if (this.pairingToken) {
-            void this.sendCommand('auth', { token: this.pairingToken });
-          }
-          this.onStatusChange(true);
-          resolve(true);
+          const authStart = performance.now();
+          void this.performAuthHandshake().then((authRes) => {
+            if (this.ws !== socket) {
+              finish(false);
+              return;
+            }
+            if (!authRes.ok) {
+              this.authRejected = Boolean(authRes.data?.needsPairingToken);
+              const errDiag =
+                authRes.message ||
+                'Companion rejected pairing authentication. Verify ~/.august-companion-token.';
+              this.emitStatus('error', errDiag);
+              this.teardownSocketOnly();
+              finish(false);
+              return;
+            }
+            const rtt = Math.max(1, Math.round(performance.now() - authStart));
+            this.reconnectAttempt = 0;
+            this.authRejected = false;
+            const pyReady = Boolean(authRes.data?.pythonAgentReady);
+            const hostLabel =
+              typeof authRes.data?.hostname === 'string' ? ` on ${authRes.data.hostname}` : '';
+            this.emitStatus(
+              'online',
+              `Authenticated & paired${hostLabel} (${pyReady ? 'Node + Python OCR' : 'Node Bridge'}).`,
+              {
+                latencyMs: rtt,
+                lastHeartbeatAt: new Date().toISOString(),
+                pythonAgentReady: pyReady,
+              }
+            );
+            this.startHeartbeat();
+            finish(true);
+          });
         };
 
         socket.onmessage = (event) => {
@@ -357,12 +817,18 @@ export class DesktopCompanionBridge {
 
         socket.onerror = () => {
           window.clearTimeout(timer);
-          this.onStatusChange(false);
-          resolve(false);
+          if (this.ws === socket) this.ws = null;
+          if (!settled) {
+            this.emitStatus('error', this.resolveDiagnosticForFailure());
+            this.scheduleReconnect();
+            finish(false);
+          }
         };
 
         socket.onclose = () => {
-          this.onStatusChange(false);
+          window.clearTimeout(timer);
+          this.clearHeartbeat();
+          if (this.ws === socket) this.ws = null;
           this.pendingRequests.forEach((p) => {
             window.clearTimeout(p.timeout);
             p.resolve({
@@ -371,42 +837,95 @@ export class DesktopCompanionBridge {
             });
           });
           this.pendingRequests.clear();
+
+          if (!settled) {
+            if (!this.authRejected && !this.manualDisconnect) {
+              this.emitStatus('error', this.resolveDiagnosticForFailure());
+              this.scheduleReconnect();
+            }
+            finish(false);
+            return;
+          }
+
+          if (!this.manualDisconnect && !this.authRejected) {
+            this.emitStatus(
+              'offline',
+              'Desktop Companion connection lost. Attempting automatic reconnection...'
+            );
+            this.scheduleReconnect();
+          }
         };
-      } catch {
-        this.onStatusChange(false);
-        resolve(false);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : this.resolveDiagnosticForFailure();
+        this.emitStatus('error', msg);
+        this.scheduleReconnect();
+        finish(false);
       }
     });
+
+    this.connectInFlight = promise;
+    return promise;
   }
 
-  public disconnect(): void {
+  public async ensureConnected(timeoutMs = 2600): Promise<boolean> {
+    if (this.connected) return true;
+    const probe = this.connect(undefined, undefined, { manual: true });
+    const timeout = new Promise<boolean>((resolve) => {
+      window.setTimeout(() => resolve(false), timeoutMs);
+    });
+    return Promise.race([probe, timeout]);
+  }
+
+  private teardownSocketOnly(): void {
+    this.clearHeartbeat();
     if (this.ws) {
       const s = this.ws;
       this.ws = null;
+      s.onopen = null;
+      s.onmessage = null;
+      s.onerror = null;
+      s.onclose = null;
       try {
         s.close();
       } catch {
         // ignore
       }
     }
-    this.onStatusChange(false);
   }
 
-  public async sendCommand(
+  public disconnect(manual = true): void {
+    if (manual) {
+      this.manualDisconnect = true;
+      this.clearReconnectTimer();
+    }
+    this.teardownSocketOnly();
+    this.pendingRequests.forEach((p) => {
+      window.clearTimeout(p.timeout);
+      p.resolve({ ok: false, message: 'Desktop Companion disconnected.' });
+    });
+    this.pendingRequests.clear();
+    if (!this.authRejected) {
+      this.emitStatus(
+        'offline',
+        manual
+          ? 'Disconnected by user. Click Connect Local PC to resume.'
+          : 'Desktop Companion is offline.'
+      );
+    }
+  }
+
+  private sendRawCommand(
     action: string,
-    params: Record<string, unknown>
+    params: Record<string, unknown>,
+    timeoutMs: number
   ): Promise<CompanionResponse> {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-      return {
+      return Promise.resolve({
         ok: false,
-        message: `Desktop Companion is offline (${this.url}). Download and run the Companion bundle locally to enable native PC actions.`,
-      };
+        message: this.diagnostic || `Desktop Companion is offline (${this.url}).`,
+      });
     }
 
-    const timeoutMs =
-      action === 'companion_project_test' || action === 'companion_install_deps'
-        ? 35000
-        : 8500;
     const requestId = `cmp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     return new Promise((resolve) => {
       const timeout = window.setTimeout(() => {
@@ -422,14 +941,83 @@ export class DesktopCompanionBridge {
         JSON.stringify({
           requestId,
           action,
-          params: this.pairingToken && action !== 'auth' ? { ...params, token: this.pairingToken } : params,
+          params:
+            this.pairingToken && action !== 'auth'
+              ? { ...params, token: this.pairingToken, deviceId: this.deviceId }
+              : { ...params, deviceId: this.deviceId },
         })
       );
     });
   }
 
+  private sendRawCommandWithId(
+    requestId: string,
+    action: string,
+    params: Record<string, unknown>,
+    timeoutMs: number
+  ): Promise<CompanionResponse> {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      return Promise.resolve({
+        ok: false,
+        message: this.diagnostic || `Desktop Companion is offline (${this.url}).`,
+      });
+    }
+
+    return new Promise((resolve) => {
+      const timeout = window.setTimeout(() => {
+        this.pendingRequests.delete(requestId);
+        if (this.activeOcrRequestId === requestId) {
+          this.activeOcrRequestId = null;
+        }
+        resolve({
+          ok: false,
+          message: `Desktop Companion timed out after ${Math.round(timeoutMs / 1000)}s waiting for native OS confirmation.`,
+        });
+      }, timeoutMs);
+
+      this.pendingRequests.set(requestId, { resolve, timeout });
+      this.ws!.send(
+        JSON.stringify({
+          requestId,
+          action,
+          params:
+            this.pairingToken && action !== 'auth'
+              ? { ...params, token: this.pairingToken, deviceId: this.deviceId }
+              : { ...params, deviceId: this.deviceId },
+        })
+      );
+    });
+  }
+
+  public async sendCommand(
+    action: string,
+    params: Record<string, unknown>,
+    customTimeoutMs?: number
+  ): Promise<CompanionResponse> {
+    if (!this.connected) {
+      return {
+        ok: false,
+        message: `Desktop Companion is offline (${this.url}). Start jarvis-companion.mjs on your PC or check System Status diagnostics.`,
+      };
+    }
+
+    const timeoutMs =
+      typeof customTimeoutMs === 'number' && Number.isFinite(customTimeoutMs)
+        ? Math.max(3000, Math.min(60000, customTimeoutMs))
+        : action === 'companion_project_test' || action === 'companion_install_deps'
+        ? 35000
+        : action === 'companion_screen_ocr'
+        ? 22000
+        : 8500;
+    return this.sendRawCommand(action, params, timeoutMs);
+  }
+
   public listInstalledApps(): Promise<CompanionResponse> {
     return this.sendCommand('companion_list_apps', {});
+  }
+
+  public listMonitors(): Promise<CompanionResponse> {
+    return this.sendCommand('companion_list_monitors', {});
   }
 
   public listWindows(): Promise<CompanionResponse> {
@@ -440,8 +1028,73 @@ export class DesktopCompanionBridge {
     return this.sendCommand('companion_window_control', { subAction, target });
   }
 
-  public captureScreenOcr(): Promise<CompanionResponse> {
-    return this.sendCommand('companion_screen_ocr', {});
+  public async captureScreenOcr(options?: OcrCaptureOptions): Promise<CompanionResponse> {
+    if (!this.connected) {
+      return {
+        ok: false,
+        message: `Desktop Companion is offline (${this.url}). Start jarvis-companion.mjs on your PC or check System Status diagnostics.`,
+      };
+    }
+    const requestId =
+      options?.requestId || `ocr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const timeoutMs =
+      typeof options?.timeoutMs === 'number' && Number.isFinite(options.timeoutMs)
+        ? Math.max(5000, Math.min(45000, options.timeoutMs))
+        : 22000;
+    this.activeOcrRequestId = requestId;
+    try {
+      return await this.sendRawCommandWithId(
+        requestId,
+        'companion_screen_ocr',
+        {
+          requestId,
+          userApproved: Boolean(options?.userApproved),
+          target: options?.target || options?.targetMode || 'primary',
+          targetMode: options?.targetMode || 'primary',
+          monitorIndex: options?.monitorIndex ?? 1,
+          windowTitle: options?.windowTitle || '',
+          hwnd: options?.hwnd,
+          language: options?.language || 'en+bn',
+          preprocess: options?.preprocess || 'auto',
+          retentionSeconds: options?.retentionSeconds ?? 0,
+          timeoutMs,
+        },
+        timeoutMs
+      );
+    } finally {
+      if (this.activeOcrRequestId === requestId) {
+        this.activeOcrRequestId = null;
+      }
+    }
+  }
+
+  public async cancelScreenOcr(requestId?: string): Promise<CompanionResponse> {
+    const targetId = requestId || this.activeOcrRequestId || '';
+    if (targetId && this.pendingRequests.has(targetId)) {
+      const pending = this.pendingRequests.get(targetId)!;
+      window.clearTimeout(pending.timeout);
+      this.pendingRequests.delete(targetId);
+      pending.resolve({
+        ok: false,
+        message: 'Native Screen OCR capture cancelled by user.',
+        data: { cancelled: true, requestId: targetId },
+      });
+    }
+    if (this.activeOcrRequestId === targetId) {
+      this.activeOcrRequestId = null;
+    }
+    if (!this.connected) {
+      return {
+        ok: true,
+        message: 'Pending OCR request cancelled locally.',
+        data: { cancelled: true, requestId: targetId },
+      };
+    }
+    return this.sendCommand('companion_ocr_cancel', { requestId: targetId }, 4000);
+  }
+
+  public cleanupOcrArtifacts(requestId?: string): Promise<CompanionResponse> {
+    return this.sendCommand('companion_ocr_cleanup', { requestId: requestId || '' }, 4000);
   }
 
   public getHardwareTelemetry(): Promise<CompanionResponse> {
@@ -481,6 +1134,10 @@ export class DesktopCompanionBridge {
 
   public checkBlender(): Promise<CompanionResponse> {
     return this.sendCommand('companion_check_blender', {});
+  }
+
+  public checkDevTools(): Promise<CompanionResponse> {
+    return this.sendCommand('companion_check_dev_tools', {});
   }
 
   public placeCall(phone: string, contactName?: string): Promise<CompanionResponse> {
@@ -559,6 +1216,18 @@ export class DesktopCompanionBridge {
   ): Promise<CompanionResponse> {
     return this.sendCommand('companion_install_deps', { projectRoot, manager, packages });
   }
+
+  public getRecentNotifications(): Promise<CompanionResponse> {
+    return this.sendCommand('companion_get_notifications', {});
+  }
+
+  public launchApp(target: string): Promise<CompanionResponse> {
+    return this.sendCommand('companion_launch_app', { target });
+  }
+
+  public mediaControl(target: string): Promise<CompanionResponse> {
+    return this.sendCommand('companion_media_control', { target });
+  }
 }
 
 export const DESKTOP_COMPANION_SCRIPT = `// jarvis-companion.mjs — Autonomous Local PC Bridge, Python Windows Agent Router & Alarm Daemon
@@ -569,10 +1238,11 @@ import { WebSocketServer } from 'ws';
 import { execFile } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
+import http from 'http';
 import path from 'path';
 import os from 'os';
 
-const PORT = 4849;
+const PORT = Number(process.env.AUGUST_COMPANION_PORT || 4849);
 const PYTHON_AGENT_URL = process.env.AUGUST_PYTHON_AGENT_URL || 'http://127.0.0.1:4850';
 const WORKSPACE_DIR = path.join(os.homedir(), 'Documents', 'AugustWorkspace');
 const SCHEDULE_FILE = path.join(os.homedir(), '.august-companion-schedules.json');
@@ -722,9 +1392,55 @@ function isAllowedOrigin(origin) {
   }
 }
 
+const registeredDevices = new Map();
+
+const server = http.createServer((req, res) => {
+  const origin = req.headers.origin || '';
+  if (origin && isAllowedOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Companion-Token');
+  }
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+  if (req.url === '/health' && req.method === 'GET') {
+    const payload = JSON.stringify({
+      ok: true,
+      agent: 'jarvis-companion',
+      port: PORT,
+      host: '127.0.0.1',
+      hostname: os.hostname(),
+      platform: os.platform(),
+      uptimeSec: Math.round(process.uptime()),
+      pythonAgentReady,
+      registeredDevices: registeredDevices.size,
+      requiresToken: process.env.AUGUST_REQUIRE_TOKEN === '1',
+    });
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(payload);
+    return;
+  }
+  res.writeHead(404, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ ok: false, message: 'Not found' }));
+});
+
+server.on('error', (err) => {
+  if (err && err.code === 'EADDRINUSE') {
+    console.error(\`[Companion Error] Port \${PORT} is already in use (EADDRINUSE). Close existing companion instances or set AUGUST_COMPANION_PORT.\`);
+  } else if (err && err.code === 'EACCES') {
+    console.error(\`[Companion Error] Port \${PORT} blocked by OS permissions or Windows Firewall (EACCES).\`);
+  } else {
+    console.error('[Companion Error]', err?.message || err);
+  }
+  process.exit(1);
+});
+
 const wss = new WebSocketServer({
-  host: '127.0.0.1',
-  port: PORT,
+  server,
   verifyClient: (info, cb) => {
     const origin = info.origin || info.req?.headers?.origin || '';
     if (!isAllowedOrigin(origin)) {
@@ -753,10 +1469,20 @@ const ALLOWED_APPS = {
   blender: 'blender',
   telegram: 'Telegram',
   whatsapp: 'WhatsApp',
+  messenger: 'Messenger',
   brave: 'brave',
   word: 'winword',
   excel: 'excel',
   taskmgr: 'taskmgr',
+};
+
+const APP_URI_FALLBACKS = {
+  whatsapp: 'whatsapp:',
+  telegram: 'tg:',
+  messenger: 'fb-messenger:',
+  slack: 'slack:',
+  spotify: 'spotify:',
+  discord: 'discord:',
 };
 
 const PROCESS_NAMES = {
@@ -780,10 +1506,11 @@ let awarenessEnabled = false;
 let lastDesktopKey = '';
 let pythonAgentReady = false;
 
-async function callPythonAgent(method, endpoint, body) {
+async function callPythonAgent(method, endpoint, body, timeoutMs = 7000) {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 7000);
+    const boundedTimeout = Math.max(2500, Math.min(45000, Number(timeoutMs) || 7000));
+    const timer = setTimeout(() => controller.abort(), boundedTimeout);
     const res = await fetch(\`\${PYTHON_AGENT_URL}\${endpoint}\`, {
       method,
       headers: {
@@ -1001,14 +1728,44 @@ wss.on('connection', (ws, req) => {
       ws.send(JSON.stringify({ requestId, ok, message, data }));
     };
 
+    const registerDevice = (rawDeviceId, clientOrigin) => {
+      const id = String(rawDeviceId || '').trim().slice(0, 80) || \`anon_\${remoteAddr}\`;
+      registeredDevices.set(id, {
+        deviceId: id,
+        clientOrigin: String(clientOrigin || '').slice(0, 120),
+        pairedAt: new Date().toISOString(),
+        lastSeenAt: new Date().toISOString(),
+      });
+      return id;
+    };
+
     if (action === 'auth') {
-      if (tokenMatches(params?.token)) {
-        ws.isAuthenticated = true;
-        await refreshPythonHealth();
-        reply(true, 'Desktop Companion authenticated cleanly.', { pythonAgentReady });
-      } else {
-        reply(false, 'Invalid Companion pairing token. Check the token printed in your Companion terminal.', { needsPairingToken: true });
+      const supplied = String(params?.token || '').trim();
+      const requireStrictToken = process.env.AUGUST_REQUIRE_TOKEN === '1' || !isLoopback;
+      if (supplied && !tokenMatches(supplied)) {
+        reply(false, 'Invalid Companion pairing token. Verify ~/.august-companion-token.', { needsPairingToken: true });
+        return;
       }
+      if (requireStrictToken && !tokenMatches(supplied)) {
+        reply(false, 'Companion pairing token required. Paste the token shown in the terminal into Settings.', { needsPairingToken: true });
+        return;
+      }
+      ws.isAuthenticated = true;
+      const pairedDeviceId = registerDevice(params?.deviceId, params?.clientOrigin);
+      await refreshPythonHealth();
+      if (pythonAgentReady) {
+        await callPythonAgent('POST', '/pair', {
+          deviceId: pairedDeviceId,
+          clientOrigin: params?.clientOrigin || '',
+        });
+      }
+      reply(true, 'Desktop Companion authenticated and device registered.', {
+        pythonAgentReady,
+        deviceId: pairedDeviceId,
+        hostname: os.hostname(),
+        platform: os.platform(),
+        registeredDevices: registeredDevices.size,
+      });
       return;
     }
 
@@ -1026,8 +1783,22 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
-    // Auto-authenticate loopback read/basic handshakes when pairing token matches or loopback mode is active
     ws.isAuthenticated = true;
+    if (params?.deviceId) {
+      registerDevice(params.deviceId, '');
+    }
+
+    if (action === 'ping') {
+      await refreshPythonHealth();
+      reply(true, 'pong', {
+        ts: params?.ts,
+        serverTime: new Date().toISOString(),
+        pythonAgentReady,
+        hostname: os.hostname(),
+        registeredDevices: registeredDevices.size,
+      });
+      return;
+    }
 
     if (action === 'system_info') {
       const pyTel = await callPythonAgent('GET', '/system/telemetry');
@@ -1053,6 +1824,16 @@ wss.on('connection', (ws, req) => {
       } else {
         const apps = Object.keys(ALLOWED_APPS).map((k) => ({ name: k, execKey: k, source: 'allowlist' }));
         reply(true, \`Listed \${apps.length} built-in desktop app targets (start Python agent for full Start Menu discovery).\`, { apps });
+      }
+      return;
+    }
+
+    if (action === 'companion_list_monitors') {
+      const pyRes = await callPythonAgent('GET', '/monitors');
+      if (pyRes?.ok) {
+        reply(true, pyRes.message, pyRes.data || {});
+      } else {
+        reply(false, 'Monitor discovery requires the Python Windows Agent (http://127.0.0.1:4850).');
       }
       return;
     }
@@ -1097,12 +1878,66 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
-    if (action === 'companion_screen_ocr') {
-      const pyRes = await callPythonAgent('POST', '/screenshot-ocr', params);
+    if (action === 'companion_ocr_cancel') {
+      const pyRes = await callPythonAgent('POST', '/ocr/cancel', {
+        requestId: params?.requestId || '',
+      }, 4000);
       if (pyRes) {
         reply(pyRes.ok, pyRes.message, pyRes.data || {});
       } else {
-        reply(false, 'Native desktop OCR requires the Python Windows Agent (mss + rapidocr-onnxruntime).');
+        reply(true, 'Cancellation noted cleanly.');
+      }
+      return;
+    }
+
+    if (action === 'companion_ocr_cleanup') {
+      const pyRes = await callPythonAgent('POST', '/ocr/cleanup', {
+        requestId: params?.requestId || '',
+      }, 4000);
+      if (pyRes) {
+        reply(pyRes.ok, pyRes.message, pyRes.data || {});
+      } else {
+        reply(true, 'No pending temporary screenshots to purge.');
+      }
+      return;
+    }
+
+    if (action === 'companion_screen_ocr') {
+      if (!ws.isAuthenticated) {
+        reply(false, 'Paired device authentication is required before native screen capture.', {
+          needsPairingToken: true,
+        });
+        return;
+      }
+      if (params?.userApproved !== true) {
+        reply(false, 'Explicit user approval is required before capturing your Windows screen.', {
+          requiresApproval: true,
+        });
+        return;
+      }
+      const ocrTimeout = Math.max(5000, Math.min(45000, Number(params?.timeoutMs || 22000)));
+      const pyRes = await callPythonAgent(
+        'POST',
+        '/screenshot-ocr',
+        {
+          requestId: params?.requestId || requestId,
+          target: params?.target || params?.targetMode || 'primary',
+          targetMode: params?.targetMode || 'primary',
+          monitorIndex: params?.monitorIndex ?? 1,
+          windowTitle: params?.windowTitle || '',
+          hwnd: params?.hwnd,
+          language: params?.language || 'en+bn',
+          preprocess: params?.preprocess || 'auto',
+          retentionSeconds: params?.retentionSeconds ?? 0,
+          deviceId: params?.deviceId || '',
+          userApproved: true,
+        },
+        ocrTimeout
+      );
+      if (pyRes) {
+        reply(pyRes.ok, pyRes.message, pyRes.data || {});
+      } else {
+        reply(false, 'Python Windows Agent (http://127.0.0.1:4850) is not running or timed out. Launch start-companion.bat on your Windows PC for native capture and RapidOCR.');
       }
       return;
     }
@@ -1277,17 +2112,24 @@ wss.on('connection', (ws, req) => {
         return;
       }
       const cmd = ALLOWED_APPS[key];
-      if (!cmd) {
+      const uriFallback = APP_URI_FALLBACKS[key];
+      if (!cmd && !uriFallback) {
         reply(false, \`App "\${key}" was not matched. Ensure the Python Windows Agent is running for installed Start Menu discovery.\`);
         return;
       }
       if (process.platform === 'darwin') {
-        execFile('open', ['-a', cmd], (err) => {
-          reply(!err, err ? err.message : \`Launched \${cmd}.\`);
+        execFile('open', ['-a', cmd || key], (err) => {
+          reply(!err, err ? err.message : \`Launched \${cmd || key}.\`);
         });
       } else {
-        execFile(cmd, [], (err) => {
-          reply(!err, err ? err.message : \`Launched \${cmd}.\`);
+        execFile(cmd || key, [], (err) => {
+          if (err && process.platform === 'win32' && uriFallback) {
+            openDesktopUrl(uriFallback, (uriErr) => {
+              reply(!uriErr, uriErr ? uriErr.message : \`Launched \${key} via desktop protocol (\${uriFallback}).\`);
+            });
+            return;
+          }
+          reply(!err, err ? err.message : \`Launched \${cmd || key}.\`);
         });
       }
       return;
@@ -1458,6 +2300,91 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
+    if (action === 'companion_check_dev_tools') {
+      const pyRes = await callPythonAgent('GET', '/dev-tools');
+      if (pyRes?.ok && pyRes.data) {
+        reply(true, pyRes.message || 'Probed dev integrations.', pyRes.data);
+        return;
+      }
+      const probeSafe = (cmd, args) =>
+        new Promise((resolve) => {
+          execFile(cmd, args, { timeout: 1800, windowsHide: true }, (err, stdout) => {
+            resolve({ ok: !err, out: String(stdout || '').trim() });
+          });
+        });
+      const home = os.homedir();
+      const [claudeVer, cursorVer, ghCopilotVer, ghAuth] = await Promise.all([
+        probeSafe('claude', ['--version']),
+        probeSafe('cursor', ['--version']),
+        probeSafe('gh', ['copilot', '--version']),
+        probeSafe('gh', ['auth', 'status']),
+      ]);
+      const hasClaudeCfg = fs.existsSync(path.join(home, '.claude.json')) || fs.existsSync(path.join(home, '.claude', 'settings.json'));
+      let hasVscodeExt = false;
+      for (const extRoot of [path.join(home, '.vscode', 'extensions'), path.join(home, '.cursor', 'extensions')]) {
+        try {
+          if (fs.existsSync(extRoot) && fs.readdirSync(extRoot).some((d) => d.toLowerCase().startsWith('github.copilot'))) {
+            hasVscodeExt = true;
+            break;
+          }
+        } catch {
+          // ignore
+        }
+      }
+      let ollamaInfo = { ok: false, baseUrl: 'http://127.0.0.1:11434', models: [], detail: 'Ollama offline on companion PC' };
+      try {
+        const resp = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(1500) });
+        if (resp.ok) {
+          const parsed = await resp.json();
+          const models = Array.isArray(parsed?.models) ? parsed.models.map((m) => String(m.name || '')).filter(Boolean) : [];
+          ollamaInfo = { ok: true, baseUrl: 'http://127.0.0.1:11434', models, detail: \`Ollama local daemon active (\${models.length} models)\` };
+        }
+      } catch {
+        // offline
+      }
+      const nowIso = new Date().toISOString();
+      reply(true, 'Probed dev integrations on companion PC.', {
+        devTools: {
+          claude_code: {
+            id: 'claude_code',
+            name: 'Claude Code',
+            source: 'companion',
+            installed: claudeVer.ok,
+            authenticated: claudeVer.ok && hasClaudeCfg,
+            version: claudeVer.ok ? claudeVer.out.split(/\\r?\\n/)[0] : undefined,
+            detail: claudeVer.ok ? \`Claude Code \${claudeVer.out.split(/\\r?\\n/)[0]} on companion PC\` : 'Claude Code CLI not found on companion PC',
+            checkedAt: nowIso,
+          },
+          cursor: {
+            id: 'cursor',
+            name: 'Cursor',
+            source: 'companion',
+            installed: cursorVer.ok,
+            authenticated: cursorVer.ok,
+            version: cursorVer.ok ? cursorVer.out.split(/\\r?\\n/)[0] : undefined,
+            detail: cursorVer.ok ? \`Cursor IDE \${cursorVer.out.split(/\\r?\\n/)[0]} on companion PC\` : 'Cursor CLI not found on companion PC',
+            checkedAt: nowIso,
+          },
+          copilot: {
+            id: 'copilot',
+            name: 'Copilot',
+            source: 'companion',
+            installed: ghCopilotVer.ok || hasVscodeExt,
+            authenticated: (ghCopilotVer.ok && ghAuth.ok) || hasVscodeExt,
+            version: ghCopilotVer.ok ? ghCopilotVer.out.split(/\\r?\\n/)[0] : hasVscodeExt ? 'ide-ext' : undefined,
+            detail: ghCopilotVer.ok
+              ? \`GitHub Copilot CLI ready (\${ghAuth.ok ? 'gh authenticated' : 'run gh auth login'})\`
+              : hasVscodeExt
+              ? 'GitHub Copilot IDE extension found on companion PC'
+              : 'Copilot CLI / extension not found on companion PC',
+            checkedAt: nowIso,
+          },
+        },
+        ollama: ollamaInfo,
+      });
+      return;
+    }
+
     if (action === 'companion_place_call') {
       const rawPhone = String(params?.phone || '').trim();
       if (!/^[+0-9#*() -]{3,28}$/.test(rawPhone)) {
@@ -1474,6 +2401,16 @@ wss.on('connection', (ws, req) => {
       openDesktopUrl(telUri, (err) => {
         reply(!err, err ? err.message : \`Handed off \${compact} to OS Phone Link / dialer.\`, { uri: telUri, phone: compact });
       });
+      return;
+    }
+
+    if (action === 'companion_get_notifications') {
+      const pyRes = await callPythonAgent('GET', '/notifications/recent');
+      if (pyRes) {
+        reply(pyRes.ok, pyRes.message, pyRes.data || {});
+      } else {
+        reply(false, 'Windows toast notification reader requires the Python Windows Agent (http://127.0.0.1:4850).');
+      }
       return;
     }
 
@@ -1714,7 +2651,9 @@ wss.on('connection', (ws, req) => {
   });
 });
 
-console.log(\`August / J.A.R.V.I.S. Desktop Companion listening on ws://127.0.0.1:\${PORT}\`);
-console.log(\`Pairing Token (paste into Companion settings if prompted): \${PAIRING_TOKEN}\`);
-console.log(\`Workspace sandbox: \${WORKSPACE_DIR}\`);
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(\`August / J.A.R.V.I.S. Desktop Companion listening on ws://127.0.0.1:\${PORT} (health: http://127.0.0.1:\${PORT}/health)\`);
+  console.log(\`Pairing Token (paste into Companion settings if prompted): \${PAIRING_TOKEN}\`);
+  console.log(\`Workspace sandbox: \${WORKSPACE_DIR}\`);
+});
 `;

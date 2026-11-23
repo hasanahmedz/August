@@ -493,7 +493,8 @@
             "creative",
             "workspace",
             "calling",
-            "workflow"
+            "workflow",
+            "app_hub"
           ]
         },
         "status": {
@@ -692,6 +693,128 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "goal", "status", "activeRole", "stepCount", "summary", "createdAt", "updatedAt"]
+    },
+    "AppIntegration": {
+      "title": "AppIntegration",
+      "description": "User-managed application connection metadata, granular permissions, and privacy settings (zero secrets).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "appId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9_\\-]+$" },
+        "appName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["messaging", "media", "productivity", "social", "browser_os", "other"] },
+        "authMethod": { "type": "string", "enum": ["oauth_popup", "firebase_workspace", "bot_token", "desktop_bridge", "browser_automation", "android_intent"] },
+        "status": { "type": "string", "enum": ["connected", "disconnected", "error", "desktop_only"] },
+        "accountLabel": { "type": "string", "maxLength": 140 },
+        "platformSupport": { "type": "array", "maxLength": 3 },
+        "permissions": { "type": "object" },
+        "privacyMode": { "type": "string", "enum": ["standard", "redacted_previews", "locked"] },
+        "desktopInstalled": { "type": "boolean" },
+        "androidPackage": { "type": "string", "maxLength": 140 },
+        "lastVerifiedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "appId",
+        "appName",
+        "category",
+        "authMethod",
+        "status",
+        "platformSupport",
+        "permissions",
+        "privacyMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Opt-in incoming application notification synchronized from authorized APIs, Windows, or Android companion.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "appId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9_\\-]+$" },
+        "appName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "sender": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "preview": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "sourcePlatform": { "type": "string", "enum": ["api", "windows", "android"] },
+        "status": { "type": "string", "enum": ["unread", "read", "dismissed", "replied"] },
+        "redacted": { "type": "boolean" },
+        "receivedAt": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "appId",
+        "appName",
+        "sender",
+        "title",
+        "preview",
+        "sourcePlatform",
+        "status",
+        "redacted",
+        "receivedAt",
+        "createdAt"
+      ]
+    },
+    "CompanionDevice": {
+      "title": "CompanionDevice",
+      "description": "Registered Windows desktop or Android companion endpoint linked to the user account.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "platform": { "type": "string", "enum": ["windows", "android"] },
+        "status": { "type": "string", "enum": ["online", "offline"] },
+        "installedAppsCount": { "type": "number" },
+        "notificationListenerEnabled": { "type": "boolean" },
+        "lastSeenAt": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "name",
+        "platform",
+        "status",
+        "installedAppsCount",
+        "notificationListenerEnabled",
+        "lastSeenAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DeviceCommand": {
+      "title": "DeviceCommand",
+      "description": "Cross-device action command queued for Windows Desktop or Android Companion execution.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetPlatform": { "type": "string", "enum": ["windows", "android"] },
+        "deviceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "appId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9_\\-]+$" },
+        "commandType": { "type": "string", "enum": ["open_app", "media_control", "send_message", "reply_notification", "focus_window"] },
+        "payloadSummary": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "deepLinkUri": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["queued", "executing", "completed", "failed"] },
+        "resultNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "targetPlatform",
+        "deviceId",
+        "appId",
+        "commandType",
+        "payloadSummary",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -766,6 +889,22 @@
     "/users/{userId}/agentRuns/{runId}": {
       "schema": { "$ref": "#/entities/MultiAgentRunEntry" },
       "description": "User-isolated multi-agent task execution traces."
+    },
+    "/users/{userId}/appIntegrations/{appId}": {
+      "schema": { "$ref": "#/entities/AppIntegration" },
+      "description": "User-isolated per-app connection state, permissions, and privacy settings."
+    },
+    "/users/{userId}/appNotifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "User-isolated opt-in incoming application notifications."
+    },
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/CompanionDevice" },
+      "description": "User-isolated Windows desktop and Android companion device registrations."
+    },
+    "/users/{userId}/deviceCommands/{commandId}": {
+      "schema": { "$ref": "#/entities/DeviceCommand" },
+      "description": "User-isolated cross-device command queue."
     }
   }
 }

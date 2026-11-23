@@ -33,6 +33,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sliders,
+  Terminal,
   Trash2,
   Volume2,
   X,
@@ -45,6 +46,7 @@ import {
   type CallHandlingMode,
   type CoreVisualQuality,
   type DesktopAwarenessState,
+  type DisplayCaptureSupportStatus,
   type ExecutionLogEntry,
   type GeminiQuotaStatus,
   type GeminiVoiceName,
@@ -56,6 +58,7 @@ import {
   type ScheduleKind,
   type ScheduleRecurrence,
   type ScheduledItem,
+  type ScreenCaptureProgressState,
   type SystemTelemetry,
   type TaskPriority,
   type VoiceLanguageCode,
@@ -80,6 +83,8 @@ import type {
   HomeAssistantEntity,
   KnowledgeChunkItem,
   KnowledgeDocItem,
+  MonitorDisplayInfo,
+  OcrCaptureOptions,
   ScreenOcrSnapshot,
   VoiceMood,
 } from '../types/assistant';
@@ -209,6 +214,7 @@ interface JarvisSidePanelsProps {
   onRequestCreateFolder: (folderName: string) => void;
   onConnectCompanion: () => void;
   onDisconnectCompanion: () => void;
+  onStartCompanion?: () => void;
   onDownloadCompanionScript: () => void;
 
   // Knowledge Vault (RAG)
@@ -235,6 +241,14 @@ interface JarvisSidePanelsProps {
   // PC Vision & Hardware Telemetry
   pcHardwareTelemetry: HardwareTelemetry | null;
   screenOcrSnapshot: ScreenOcrSnapshot | null;
+  displayCaptureSupport?: DisplayCaptureSupportStatus;
+  screenCaptureProgress?: ScreenCaptureProgressState | null;
+  availableMonitors?: MonitorDisplayInfo[];
+  openWindows?: Array<{ title: string; hwnd?: number }>;
+  ocrOptions?: OcrCaptureOptions;
+  onChangeOcrOptions?: (patch: Partial<OcrCaptureOptions>) => void;
+  onRefreshOcrTargets?: () => void;
+  onCancelScreenOcr?: () => void;
   agenticSteps: AgenticStepItem[];
   onCaptureScreenOcr: () => void;
   onRunQuickPcAction: (command: string) => void;
@@ -322,6 +336,7 @@ export const JarvisSidePanels: React.FC<JarvisSidePanelsProps> = ({
   onRequestCreateFolder,
   onConnectCompanion,
   onDisconnectCompanion,
+  onStartCompanion,
   onDownloadCompanionScript,
   knowledgeDocs,
   knowledgeChunks,
@@ -342,6 +357,14 @@ export const JarvisSidePanels: React.FC<JarvisSidePanelsProps> = ({
   onToggleHomeAssistantEntity,
   pcHardwareTelemetry,
   screenOcrSnapshot,
+  displayCaptureSupport,
+  screenCaptureProgress,
+  availableMonitors,
+  openWindows,
+  ocrOptions,
+  onChangeOcrOptions,
+  onRefreshOcrTargets,
+  onCancelScreenOcr,
   agenticSteps,
   onCaptureScreenOcr,
   onRunQuickPcAction,
@@ -2016,21 +2039,55 @@ export const JarvisSidePanels: React.FC<JarvisSidePanelsProps> = ({
                 </div>
                 <span
                   className={`text-[11px] font-mono ${
-                    telemetry.companionConnected
+                    telemetry.companionState === 'online' || telemetry.companionConnected
                       ? 'text-emerald-400'
+                      : telemetry.companionState === 'connecting'
+                      ? 'text-sky-300'
+                      : telemetry.companionState === 'error'
+                      ? 'text-rose-400'
                       : 'text-slate-400'
                   }`}
                 >
-                  {telemetry.companionConnected
+                  {telemetry.companionState === 'online' || telemetry.companionConnected
                     ? telemetry.pythonAgentConnected
-                      ? 'NODE + PYTHON'
-                      : 'CONNECTED'
+                      ? 'ONLINE · NODE + PYTHON'
+                      : 'ONLINE · NODE BRIDGE'
+                    : telemetry.companionState === 'connecting'
+                    ? 'CONNECTING...'
+                    : telemetry.companionState === 'error'
+                    ? 'ERROR'
                     : 'OFFLINE'}
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">
                 Runs Node bridge (4849) + Python Windows agent (4850) for full PC mouse/keyboard, Screen OCR Vision, installed apps, window control, and Downloads organizer.
               </p>
+              {telemetry.companionDiagnostic && (
+                <div
+                  className={`rounded-lg border px-2.5 py-2 text-[11px] font-mono leading-relaxed ${
+                    telemetry.companionState === 'online' || telemetry.companionConnected
+                      ? 'bg-emerald-950/30 border-emerald-500/30 text-emerald-200'
+                      : telemetry.companionState === 'error'
+                      ? 'bg-rose-950/30 border-rose-500/30 text-rose-200'
+                      : 'bg-slate-950/80 border-slate-800 text-slate-300'
+                  }`}
+                >
+                  <div>{telemetry.companionDiagnostic}</div>
+                  {(telemetry.companionDeviceId || telemetry.companionLatencyMs !== undefined) && (
+                    <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-slate-400 tabular-nums">
+                      {telemetry.companionDeviceId && <span>Device: {telemetry.companionDeviceId}</span>}
+                      {telemetry.companionLatencyMs !== undefined && (
+                        <span>Heartbeat RTT: {telemetry.companionLatencyMs}ms</span>
+                      )}
+                      {telemetry.companionLastHeartbeatAt && (
+                        <span>
+                          Last Ping: {new Date(telemetry.companionLastHeartbeatAt).toLocaleTimeString()}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="space-y-1">
                 <label
                   htmlFor="companion-pairing-token-input"
@@ -2065,9 +2122,24 @@ export const JarvisSidePanels: React.FC<JarvisSidePanelsProps> = ({
                   <button
                     type="button"
                     onClick={onConnectCompanion}
-                    className="px-3 py-1.5 text-xs font-medium bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg whitespace-nowrap"
+                    disabled={telemetry.companionState === 'connecting'}
+                    className="px-3 py-1.5 text-xs font-medium bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white rounded-lg whitespace-nowrap"
                   >
-                    Connect Local PC
+                    {telemetry.companionState === 'connecting'
+                      ? 'Connecting...'
+                      : telemetry.companionState === 'error'
+                      ? 'Reconnect Companion'
+                      : 'Connect Companion'}
+                  </button>
+                )}
+                {!telemetry.companionConnected && onStartCompanion && (
+                  <button
+                    type="button"
+                    onClick={onStartCompanion}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-600 text-cyan-200 rounded-lg whitespace-nowrap"
+                  >
+                    <Terminal className="w-3.5 h-3.5" />
+                    <span>Start Companion</span>
                   </button>
                 )}
                 <button
@@ -2114,6 +2186,21 @@ export const JarvisSidePanels: React.FC<JarvisSidePanelsProps> = ({
               screenSnapshot={screenOcrSnapshot}
               steps={agenticSteps}
               onCaptureAndInspect={onCaptureScreenOcr}
+              onCancelCapture={onCancelScreenOcr}
+              onRefreshTargets={onRefreshOcrTargets}
+              companionState={telemetry.companionState}
+              companionConnected={telemetry.companionConnected}
+              pythonAgentConnected={telemetry.pythonAgentConnected}
+              companionDeviceId={telemetry.companionDeviceId}
+              companionDiagnostic={telemetry.companionDiagnostic}
+              displayCaptureSupport={displayCaptureSupport}
+              captureProgress={screenCaptureProgress}
+              availableMonitors={availableMonitors}
+              openWindows={openWindows}
+              ocrOptions={ocrOptions}
+              onChangeOcrOptions={onChangeOcrOptions}
+              onStartCompanion={onStartCompanion}
+              onConnectCompanion={onConnectCompanion}
             />
             <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2">
               <div className="text-xs font-semibold text-cyan-300">

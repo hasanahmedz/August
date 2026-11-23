@@ -34,8 +34,18 @@ export interface ServerExecutionLog {
   id: string;
   command: string;
   intent: string;
-  source: 'local' | 'companion' | 'live' | 'brain' | 'scheduler';
-  status: 'EXECUTING' | 'SCHEDULED' | 'COMPLETED' | 'FAILED';
+  source:
+    | 'local'
+    | 'companion'
+    | 'live'
+    | 'brain'
+    | 'scheduler'
+    | 'app_hub'
+    | 'hybrid_core'
+    | 'agent'
+    | 'skills'
+    | 'recovery';
+  status: 'EXECUTING' | 'SCHEDULED' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
   detail: string;
   verified: boolean;
   durationMs?: number;

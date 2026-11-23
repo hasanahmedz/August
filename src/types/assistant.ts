@@ -108,6 +108,7 @@ export type StudioHubId =
   | 'creative'
   | 'skills'
   | 'personal'
+  | 'apps'
   | 'system';
 
 export type CoreAvatarMode = 'orb' | 'character';
@@ -141,7 +142,11 @@ export interface ExecutionLogEntry {
     | 'creative'
     | 'workspace'
     | 'calling'
-    | 'workflow';
+    | 'workflow'
+    | 'app_hub'
+    | 'hybrid_core'
+    | 'agent'
+    | 'recovery';
   status: 'EXECUTING' | 'SCHEDULED' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
   detail: string;
   verified: boolean;
@@ -353,9 +358,13 @@ export interface PcWindowInfo {
 
 export interface HardwareTelemetry {
   cpuPercent?: number;
+  cpuCores?: number;
   ramUsedGb?: number;
   ramTotalGb?: number;
   ramPercent?: number;
+  diskUsedGb?: number;
+  diskTotalGb?: number;
+  diskPercent?: number;
   gpuName?: string;
   gpuPercent?: number;
   batteryPercent?: number;
@@ -364,6 +373,46 @@ export interface HardwareTelemetry {
   activeWindowTitle?: string;
   uptimeMinutes?: number;
   pythonAgentReady?: boolean;
+  monitorsCount?: number;
+  ocrLanguages?: string[];
+}
+
+export type OcrTargetMode = 'primary' | 'monitor' | 'window';
+export type OcrLanguageSelection = 'en+bn' | 'en' | 'bn';
+export type OcrPreprocessMode = 'auto' | 'high_contrast' | 'none';
+
+export type OcrProviderStatusLabel =
+  | 'Companion Offline'
+  | 'Connecting'
+  | 'Authenticated'
+  | 'Capturing'
+  | 'Processing OCR'
+  | 'Completed'
+  | 'Failed';
+
+export interface MonitorDisplayInfo {
+  index: number;
+  label: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  isPrimary: boolean;
+}
+
+export interface OcrCaptureOptions {
+  userApproved?: boolean;
+  target?: string;
+  targetMode?: OcrTargetMode;
+  monitorIndex?: number;
+  windowTitle?: string;
+  hwnd?: number | string;
+  language?: OcrLanguageSelection;
+  preprocess?: OcrPreprocessMode;
+  retentionSeconds?: number;
+  timeoutMs?: number;
+  requestId?: string;
+  allowExternalVision?: boolean;
 }
 
 export interface ScreenOcrSnapshot {
@@ -372,10 +421,155 @@ export interface ScreenOcrSnapshot {
   height?: number;
   activeApp?: string;
   windowTitle?: string;
+  monitorIndex?: number;
+  monitorLabel?: string;
+  targetMode?: OcrTargetMode;
+  languageRequested?: OcrLanguageSelection;
+  languageApplied?: string;
+  ocrLanguagesUsed?: string[];
+  languageNotice?: string;
+  preprocessMode?: OcrPreprocessMode;
+  preprocessApplied?: string;
+  retentionSeconds?: number;
+  retentionPolicyApplied?: string;
+  deletedAfterOcr?: boolean;
   ocrText: string;
+  ocrEngine?: string;
+  captureSource?: 'companion' | 'browser';
+  deviceId?: string;
   imageBase64?: string;
   detectedElements?: Array<{ text: string; x: number; y: number }>;
   verificationSummary?: string;
+}
+
+export interface DisplayCaptureSupportStatus {
+  supported: boolean;
+  policyBlocked: boolean;
+  reason: string;
+  inIframe: boolean;
+}
+
+export interface ScreenCaptureProgressState {
+  phase:
+    | 'idle'
+    | 'checking_companion'
+    | 'awaiting_approval'
+    | 'capturing'
+    | 'running_ocr'
+    | 'completed'
+    | 'error';
+  providerStatus?: OcrProviderStatusLabel;
+  provider: 'companion' | 'browser' | 'none';
+  requestId?: string;
+  message: string;
+  error?: string;
+  ocrEngine?: string;
+  deviceId?: string;
+  updatedAt: string;
+}
+
+export type CommandSectionId =
+  | 'command_center'
+  | 'ai_core'
+  | 'agents'
+  | 'tasks'
+  | 'calendar'
+  | 'memory'
+  | 'conversations'
+  | 'knowledge'
+  | 'tools_skills'
+  | 'workflows'
+  | 'pc_control'
+  | 'browser_control'
+  | 'file_manager'
+  | 'dev_studio'
+  | 'creative_studio'
+  | 'settings';
+
+export type LlmConnectionStatus = 'Connected' | 'Degraded' | 'Not Linked' | 'Error';
+
+export type LlmProviderId =
+  | 'gemini'
+  | 'openai'
+  | 'groq'
+  | 'claude'
+  | 'openrouter'
+  | 'ollama'
+  | 'claude_code'
+  | 'cursor'
+  | 'copilot';
+
+export type AiRoutingStrategy = 'role_auto' | 'primary_first' | 'manual';
+
+export interface AiRoutingConfig {
+  strategy: AiRoutingStrategy;
+  manualProvider?: 'gemini' | 'openai' | 'groq' | 'claude' | 'openrouter' | 'ollama';
+  autoFailover: boolean;
+  autoModelSwitch: boolean;
+  roleAssignments: {
+    primary: 'gemini';
+    secondary: 'openai';
+    fast: 'groq';
+    reasoning: 'claude';
+    gateway: 'openrouter';
+    local: 'ollama';
+  };
+  failoverOrder: Array<'gemini' | 'openai' | 'groq' | 'claude' | 'openrouter' | 'ollama'>;
+}
+
+export interface DevIntegrationProbeResult {
+  id: 'claude_code' | 'cursor' | 'copilot';
+  name: string;
+  source: 'host_cli' | 'companion' | 'none';
+  installed: boolean;
+  authenticated: boolean;
+  running?: boolean;
+  version?: string;
+  binaryPath?: string;
+  detail: string;
+  checkedAt: string;
+}
+
+export interface LlmProviderStatusItem {
+  id: LlmProviderId;
+  name: string;
+  category?: 'api' | 'dev';
+  roleLabel?: string;
+  status: LlmConnectionStatus;
+  detail: string;
+  model?: string;
+  availableModels?: string[];
+  checkedAt: string;
+  configurable: boolean;
+  supportsKeyInput?: boolean;
+  supportsUrlInput?: boolean;
+  configured?: boolean;
+  connected?: boolean;
+  keySource?: 'env' | 'vault' | 'companion' | 'host_cli' | 'none';
+  keyHint?: string;
+  baseUrl?: string;
+  latencyMs?: number;
+  lastError?: string;
+  requestCount?: number;
+  successCount?: number;
+  errorCount?: number;
+  totalTokens?: number;
+}
+
+export interface ServerSystemMetrics {
+  cpuPercent: number;
+  cpuCores: number;
+  ramPercent: number;
+  ramUsedGb: number;
+  ramTotalGb: number;
+  diskPercent: number;
+  diskUsedGb: number;
+  diskTotalGb: number;
+  uptimeMinutes: number;
+  hostname: string;
+  platform: string;
+  source: 'server';
+  collectedAt: string;
 }
 
 export interface AgenticStepItem {
@@ -544,6 +738,19 @@ export interface AssistantConfig {
   voiceMoodDefault?: VoiceMood;
   companionPairingToken?: string;
   callConfig?: CallAssistanceConfig;
+  operatingModeId?:
+    | 'hybrid'
+    | 'standard'
+    | 'fast'
+    | 'pro'
+    | 'offline'
+    | 'developer'
+    | 'creative'
+    | 'agent'
+    | 'research'
+    | 'privacy'
+    | 'automation'
+    | 'recovery';
 }
 
 export interface ProactiveAlert {
@@ -648,6 +855,7 @@ export interface PendingConfirmationAction {
     | 'create_local_folder'
     | 'organize_local_file'
     | 'capture_screenshot'
+    | 'companion_screen_ocr'
     | 'companion_launch_app'
     | 'companion_close_app'
     | 'companion_system_setting'
@@ -668,11 +876,16 @@ export interface PendingConfirmationAction {
     | 'workspace_send_email'
     | 'workspace_edit_calendar'
     | 'place_outgoing_call'
-    | 'open_custom_url';
+    | 'open_custom_url'
+    | 'app_send_message'
+    | 'app_device_command'
+    | 'public_api_execute';
   args: Record<string, unknown>;
   riskLevel: 'medium' | 'high';
   callId?: string;
 }
+
+export type CompanionConnectionStatus = 'offline' | 'connecting' | 'online' | 'error';
 
 export interface SystemTelemetry {
   online: boolean;
@@ -683,6 +896,11 @@ export interface SystemTelemetry {
   storageQuotaMb?: number;
   hardwareThreads?: number;
   companionConnected: boolean;
+  companionState?: CompanionConnectionStatus;
+  companionDiagnostic?: string;
+  companionLatencyMs?: number;
+  companionDeviceId?: string;
+  companionLastHeartbeatAt?: string;
   companionEndpoint: string;
   pythonAgentConnected?: boolean;
   haBaseUrl?: string;
@@ -902,4 +1120,113 @@ export interface WorkspaceCalendarEvent {
   description?: string;
   htmlLink?: string;
 }
+
+export type AppIntegrationCategory =
+  | 'messaging'
+  | 'media'
+  | 'productivity'
+  | 'social'
+  | 'browser_os'
+  | 'other';
+
+export type AppAuthMethod =
+  | 'oauth_popup'
+  | 'firebase_workspace'
+  | 'bot_token'
+  | 'desktop_bridge'
+  | 'browser_automation'
+  | 'android_intent';
+
+export type AppPrivacyMode = 'standard' | 'redacted_previews' | 'locked';
+
+export type AppPlatformTarget = 'web' | 'windows' | 'android';
+
+export interface AppPermissionsMap {
+  canReadMessages: boolean;
+  canSendMessages: boolean;
+  canMonitorNotifications: boolean;
+  canLaunchAndControl: boolean;
+}
+
+export interface AppIntegrationRecord {
+  id: string;
+  userId?: string;
+  appId: string;
+  appName: string;
+  category: AppIntegrationCategory;
+  authMethod: AppAuthMethod;
+  status: 'connected' | 'disconnected' | 'error' | 'desktop_only';
+  accountLabel?: string;
+  platformSupport: AppPlatformTarget[];
+  permissions: AppPermissionsMap;
+  privacyMode: AppPrivacyMode;
+  desktopInstalled?: boolean;
+  androidPackage?: string;
+  lastVerifiedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AppNotificationEntry {
+  id: string;
+  userId?: string;
+  appId: string;
+  appName: string;
+  sender: string;
+  title: string;
+  preview: string;
+  sourcePlatform: 'api' | 'windows' | 'android';
+  status: 'unread' | 'read' | 'dismissed' | 'replied';
+  redacted: boolean;
+  receivedAt: string;
+  createdAt: string;
+}
+
+export interface CompanionDeviceRecord {
+  id: string;
+  userId?: string;
+  name: string;
+  platform: 'windows' | 'android';
+  status: 'online' | 'offline';
+  installedAppsCount: number;
+  notificationListenerEnabled: boolean;
+  lastSeenAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DeviceCommandRecord {
+  id: string;
+  userId?: string;
+  targetPlatform: 'windows' | 'android';
+  deviceId: string;
+  appId: string;
+  commandType: 'open_app' | 'media_control' | 'send_message' | 'reply_notification' | 'focus_window';
+  payloadSummary: string;
+  deepLinkUri?: string;
+  status: 'queued' | 'executing' | 'completed' | 'failed';
+  resultNote?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AppCatalogEntry {
+  appId: string;
+  appName: string;
+  category: AppIntegrationCategory;
+  defaultAuthMethod: AppAuthMethod;
+  supportedAuthMethods: AppAuthMethod[];
+  platformSupport: AppPlatformTarget[];
+  capabilities: string[];
+  officialNote: string;
+  webUrl: string;
+  windowsUri?: string;
+  desktopProcessKey?: string;
+  androidPackage?: string;
+  androidDeepLink?: string;
+  oauthProvider?: 'spotify' | 'discord' | 'meta';
+  defaultPermissions: AppPermissionsMap;
+}
+
+export * from './augustCore';
 

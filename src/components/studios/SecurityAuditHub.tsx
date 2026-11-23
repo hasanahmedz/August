@@ -1,13 +1,21 @@
 import React, { useMemo, useState } from 'react';
 import {
   Activity,
+  CheckCircle2,
   Cpu,
+  Database,
   Eye,
   Lock,
   Search,
   Shield,
   Terminal,
+  XCircle,
 } from 'lucide-react';
+import {
+  getFirebaseConfigSummary,
+  runFirestoreDiagnosticSuite,
+  type FirestoreDiagnosticResult,
+} from '../../services/firebase';
 import type {
   BugFixReport,
   CreativeAssetEntry,
@@ -42,6 +50,19 @@ export const SecurityAuditHub: React.FC<SecurityAuditHubProps> = ({
 }) => {
   const [filterText, setFilterText] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'pc' | 'dev' | 'creative' | 'personal'>('all');
+  const [diagRunning, setDiagRunning] = useState(false);
+  const [diagResult, setDiagResult] = useState<FirestoreDiagnosticResult | null>(null);
+  const firebaseMeta = useMemo(() => getFirebaseConfigSummary(), []);
+
+  const handleRunFirestoreDiagnostics = async () => {
+    setDiagRunning(true);
+    try {
+      const res = await runFirestoreDiagnosticSuite();
+      setDiagResult(res);
+    } finally {
+      setDiagRunning(false);
+    }
+  };
 
   const filteredLogs = useMemo(() => {
     const q = filterText.trim().toLowerCase();
@@ -49,7 +70,7 @@ export const SecurityAuditHub: React.FC<SecurityAuditHubProps> = ({
       if (categoryFilter === 'pc' && log.source !== 'companion' && log.source !== 'local') return false;
       if (categoryFilter === 'dev' && log.source !== 'dev' && log.source !== 'bugfix' && log.source !== 'skills') return false;
       if (categoryFilter === 'creative' && log.source !== 'creative') return false;
-      if (categoryFilter === 'personal' && log.source !== 'workspace' && log.source !== 'calling' && log.source !== 'scheduler') return false;
+      if (categoryFilter === 'personal' && log.source !== 'workspace' && log.source !== 'calling' && log.source !== 'scheduler' && log.source !== 'app_hub') return false;
       if (!q) return true;
       return (
         log.command.toLowerCase().includes(q) ||
@@ -136,6 +157,73 @@ export const SecurityAuditHub: React.FC<SecurityAuditHubProps> = ({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Cloud Firestore Provisioning & SDK Read/Write Verification */}
+      <div className="bg-slate-950/80 border border-slate-800 rounded-lg p-3.5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-mono uppercase text-slate-400">
+            <Database className="w-3.5 h-3.5 text-sky-400" />
+            <span>Cloud Firestore Provisioning &amp; SDK Probe</span>
+          </div>
+          <button
+            type="button"
+            disabled={diagRunning}
+            onClick={() => void handleRunFirestoreDiagnostics()}
+            className="px-2.5 py-1 rounded bg-sky-500/15 border border-sky-400/40 text-sky-200 font-mono text-[11px] hover:bg-sky-500/25 disabled:opacity-50"
+          >
+            {diagRunning ? 'Running SDK Probe...' : 'Run Read/Write Test'}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono text-[11px]">
+          <div className="bg-slate-900/70 border border-slate-800 rounded px-2.5 py-1.5">
+            <div className="text-[10px] text-slate-500 uppercase">Project ID</div>
+            <div className="text-slate-200 truncate">{firebaseMeta.projectId}</div>
+          </div>
+          <div className="bg-slate-900/70 border border-slate-800 rounded px-2.5 py-1.5">
+            <div className="text-[10px] text-slate-500 uppercase">Database ID</div>
+            <div className="text-slate-200 truncate">{firebaseMeta.databaseId}</div>
+          </div>
+          <div className="bg-slate-900/70 border border-slate-800 rounded px-2.5 py-1.5">
+            <div className="text-[10px] text-slate-500 uppercase">Access &amp; Offline Cache</div>
+            <div className="text-emerald-300 truncate">
+              Client SDK · {firebaseMeta.persistenceMode}
+            </div>
+          </div>
+        </div>
+
+        {diagResult && (
+          <div className="space-y-1.5 font-mono text-[11px]">
+            {[
+              { label: 'Reachability', step: diagResult.reachability },
+              ...(diagResult.writeTest ? [{ label: 'Write', step: diagResult.writeTest }] : []),
+              ...(diagResult.readTest ? [{ label: 'Server Read', step: diagResult.readTest }] : []),
+              ...(diagResult.cleanupTest ? [{ label: 'Cleanup', step: diagResult.cleanupTest }] : []),
+            ].map(({ label, step }) => (
+              <div
+                key={label}
+                className="flex items-center justify-between gap-2 bg-slate-900/80 border border-slate-800 rounded px-2.5 py-1.5"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  {step.ok ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  ) : (
+                    <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                  )}
+                  <span className="text-slate-200 shrink-0">{label}:</span>
+                  <span className="text-slate-400 truncate">{step.detail}</span>
+                </div>
+                <span className="text-slate-500 tabular-nums shrink-0">{step.latencyMs}ms</span>
+              </div>
+            ))}
+            {!diagResult.authSignedIn && (
+              <p className="text-[11px] text-amber-300/90 pt-1">
+                Sign in with Google to run the authenticated write, server-read, and cleanup roundtrip under your user rules.
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Unified Searchable History & Audit Trail */}

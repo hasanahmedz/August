@@ -1,0 +1,467 @@
+# 436 API entries from uploaded file
+
+[Animals]
+Axolotl
+Breed Health Score
+Cat Facts
+Cat Facts
+Cats
+Dog Facts
+Dog Facts
+Dogs
+eBird
+FishWatch
+HTTP Cat
+HTTP Dog
+IUCN
+MeowFacts
+Movebank
+PlaceBear
+PlaceDog
+RandomDog
+RandomDuck
+RandomFox
+RescueGroups
+Shibe.Online
+The Dog
+xeno-canto
+
+[Anime]
+AniAPI
+AniDB
+AniList
+AnimeChan
+AnimeFacts
+AnimeNewsNetwork
+Catboy
+Danbooru Anime
+FillerLists
+Jikan
+Kitsu
+MangaDex
+Mangapi
+MangaUpdates
+MyAnimeList
+NekosBest
+Shikimori
+Studio Ghibli
+Trace Moe
+Waifu.im
+Waifu.pics
+
+[Anti-Malware]
+AbuseIPDB
+AlienVault Open Threat Exchange (OTX)
+Bewary
+CAPEsandbox
+Google Safe Browsing
+IPWhois.net Blacklist
+MalDatabase
+MalShare
+Malwagon
+MalwareBazaar
+NoPhishy
+Phisherman
+Scanii
+ScanMalware
+URLhaus
+URLScan.io
+VirusTotal
+Web of Trust
+
+[Art & Design]
+3DTexel
+Améthyste
+Art Institute of Chicago
+Colormind
+ColourLovers
+Cooper Hewitt
+Dribbble
+DummyImage
+DummyImg
+EmojiHub
+Europeana
+Face Shape Guide Lookup
+Favicondl
+Harvard Art Museums
+Icon Horse
+Iconfinder
+Iconify
+Icons8
+Logoapi Favicons
+Lordicon
+Metropolitan Museum of Art
+Noun Project
+Paint Color HQ
+PHP-Noise
+pic2svg
+PickShade
+Pixel Encounter
+raFont
+Rijksmuseum
+Smithsonian Open Access
+The Color API
+Thisispaper
+UpRes
+Text-till-Kladdesign
+Word Cloud
+
+[Authentication & Authorization]
+Auth0
+Frontegg
+GetOTP
+MojoAuth
+SAWO Labs
+SignOps
+Stytch
+Warrant
+
+[Blockchain]
+Bitquery
+Blockscout
+Chainlink
+Chainpoint
+ClearTrace
+Covalent
+Dwellir
+Etherscan
+Get Started with Web3
+Helium
+HEY Research Lab
+MELEK
+Nownodes
+Steem
+SwiftNodes
+TWZRD Agent Intel
+The Graph
+Verifyum
+Walltime
+Watchdata
+
+[Books]
+A Bíblia Digital
+Amanah Sunnah
+Bayan
+Bhagavad Gita
+Bhagavad Gita telugu
+Bible-api
+BookRank
+British National Bibliography
+Buku Indonesia
+Crossref Metadata Search
+Ganjoor
+Google Books
+Greek Mythology
+Greenlit Books
+GurbaniNow
+Gutendex
+KDP Intelligence
+Open Library
+Penguin Publishing
+PoetryDB
+Quran
+Quran Cloud
+Quran-api
+Readark
+Runyankole Bible
+The Bible
+Thirukkural
+Urantia Papers
+Wizard World
+Wolne Lektury
+
+[Business]
+Apache Superset
+CEA Digital
+Charity Search
+Clearbit Logo
+Compabase
+Company Enrichment
+Crustdata
+Domainsdb.info
+EuroValidate
+Firmbase
+Freelancer
+Funding Signals
+GlobalEntity
+Gmail
+Google Analytics
+gstinapi
+Instatus
+InvoiceIn
+Invovate
+Katalis
+KontragentPro
+Leadgen Romania
+LeadMerlin
+Legal Sandbox Georgia
+Logoapi
+Mailchimp
+mailjet
+markerapi
+Meirra
+ORB Intelligence
+PeopleSearch
+Pick an Agency
+RankFabrik Places
+Redash
+RegBase Japan Company Verification
+RegisterWire
+Requstory
+RunDossier
+Seller Fee
+Signaliz
+Smartsheet
+Softoteca
+Square
+SwiftKanban
+Tenders in Hungary
+Tenders in Poland
+Tenders in Romania
+Tenders in Spain
+Tenders in Ukraine
+TradeDataHub
+Tomba email finder
+Trello
+TrendsAGI
+UGC VZ
+Verif Entreprise FR
+Vibe Manufacturing
+Village
+W System EU Business Data
+
+[Calendar]
+Africa Compliance Data
+caldays
+Calendarific
+Checkiday - National Holiday
+Church Calendar
+CountdownsHQ
+Czech Namedays Calendar
+Festivo Public Holidays
+Google Calendar
+Hebrew Calendar
+HolidayExplore
+Holidays
+India Public Holidays
+Intellibook
+Kalenderblick
+LectServe
+Mother's Day Calendar
+Nager.Date
+Namedays Calendar
+Non-Working Days
+Non-Working Days
+Public Holidays
+Russian Calendar
+SalahTable
+The Calendar
+TradingCalendars
+UK Bank Holidays
+
+[Cloud Storage & File Sharing]
+Box
+ddownload
+Deed
+Dropbox
+File.io
+Filestack
+FileUp
+GoFile
+Google Drive
+Gyazo
+Imgbb
+OneDrive
+Pantry
+Pastebin
+Pinata
+Quip
+Revdoku
+Storj
+The Null Pointer
+Web3 Storage
+
+[Continuous Integration]
+Azure DevOps Health
+Bitrise
+Buddy
+CircleCI
+Codeship
+Travis CI
+
+[Cryptocurrency]
+Coinlayer
+0x
+1inch
+Alchemy Ethereum
+Alpha (Mossland)
+AlphaGrowth
+Binance
+Bitcambio
+BitcoinAverage
+BitcoinCharts
+Bitcoin Halving
+BitcoinYield
+Bitculator
+Bitfinex
+BitPanda
+Bitmex
+Bittrex
+Block
+BlazePhoenix
+bilbop
+Block Lottos
+Blockchain
+blockfrost Cardano
+Brave NewCoin
+BTCGlobe
+btcnode.uk
+BtcTurk
+Bybit
+CoinAPI
+Coinbase
+Coinbase Pro
+CoinCap
+CoinDCX
+CoinGecko
+Coinigy
+Coinlib
+CoinLobster
+Coinlore
+CoinMarketCap
+Coinmico
+CoinNudge
+Coinpaprika
+CoinRanking
+Coinremitter
+CoinStats
+CoinXview
+CorpStacking
+Cosmos Pay
+CryptAPI
+CryptingUp
+Crypto Vision
+CryptoCompare
+CryptoDataAPI
+CryptoKeyhole
+CryptoMarket
+Cryptonator
+Deep Blue Alpha
+DefiLlama
+Degenscan Intel
+Dudelytics
+dYdX
+Ethplorer
+EXMO
+FraudCoins
+Gasrent
+Gateio
+Gemini
+Hirak Exchange Rates
+HostDeFi
+Huobi
+Hyperliquid Market Data
+icy.tools
+Indodax
+INFURA Ethereum
+Ironflow
+Kraken
+KuCoin
+Localbitcoins
+Lucyd
+MadeOnSol
+MarginPad
+Mempool
+MercadoBitcoin
+Messari
+Mexc
+monerometrics
+MyCryptoSignal
+Nansen
+Nexchange
+Nomics
+NovaDax
+OKEx
+OptimistFi Perps
+Paribu
+Poloniex
+PumpFunData
+Shumi
+SoChain
+Solana JSON RPC
+SoloLuck
+Swiftedge
+Technical Analysis
+The Coin Analysis
+The River
+TronOrb
+VALR
+VaultX
+ScriptMasterLabs MCP
+WhiteBIT
+WorldCoinIndex
+xAxios
+XRPL.to
+Zennet
+ZMOK
+
+[Currency Exchange]
+Currencylayer
+Exchangerate.host
+Exchangeratesapi.io
+Fixer
+1Forge
+AllRatesToday
+Amdoren
+api-mint
+Bank of Russia
+Central Bank of Uzbekistan
+Currency-api
+CurrencyBeacon
+CurrencyFreaks
+CurrencyScoop
+Czech National Bank
+Daleelak
+DolarKaç
+Economia.Awesome
+ExchangeRate-API
+Exchangerate.dev
+Frankfurter
+FreeCurrency
+FreeForexAPI
+Fulusly
+FXpeek
+National Bank of Poland
+Nerkhsanj
+Open Exchange Rates
+paralelo.bo
+Quotelinks Exchange Rates
+Rate-API
+TaxID
+VATComply.com
+VeriApi
+XRates
+
+[Data Validation]
+VATlayer
+Attestwire
+EU VAT Format Check
+invowerk
+Lob.com
+Postman Echo
+PurgoMalum
+RevAddress
+SchemaShield
+sthan.io Address Autocomplete
+sthan.io Address Parser
+sthan.io Address Verification
+Temsor
+US Autocomplete
+US Extract
+US Street Address
+VerifNow
+Veriport
+
+[Development]
+The Networkery
+Userstack

@@ -5,27 +5,13 @@ import {
   ArrowDown,
   ArrowLeft,
   BookOpen,
-  Bot,
-  Box,
   Check,
-  CloudSun,
-  Code2,
-  Compass,
   Copy,
-  Download,
   ExternalLink,
-  Eye,
-  EyeOff,
   Globe,
-  Home,
   Laptop,
-  Mail,
-  Maximize2,
   Mic,
   MicOff,
-  Minimize2,
-  PanelLeft,
-  PanelRight,
   Pause,
   Phone,
   PhoneOff,
@@ -37,46 +23,60 @@ import {
   Send,
   Shield,
   ShieldAlert,
-  ShieldCheck,
-  Sparkles,
   Square,
-  Terminal,
   Timer,
-  UserRound,
   Volume2,
   X,
 } from 'lucide-react';
 import type {
   AgenticStepItem,
+  AiRoutingConfig,
+  AppIntegrationRecord,
+  AppNotificationEntry,
   AssistantConfig,
   AssistantMessage,
   AssistantSessionSnapshot,
   AssistantState,
+  AugustOperatingModeId,
+  AugustOperatingModeSpec,
+  AugustPluginRecord,
+  AugustSkillRegistryEntry,
   AutomationWorkflow,
   BrowserAutomationSnapshot,
   BugFixReport,
   CallLogEntry,
+  CommandSectionId,
+  CompanionDeviceRecord,
   ConnectedIntegrationItem,
   ContactEntry,
   CoreAvatarMode,
   CreativeAssetEntry,
   DesktopAwarenessState,
+  DeviceCommandRecord,
+  DisplayCaptureSupportStatus,
   ExecutionLogEntry,
   GeminiQuotaStatus,
   HardwareTelemetry,
   HomeAssistantEntity,
+  HybridProviderId,
+  HybridProviderRuntimeItem,
+  HybridRouteResult,
   IncomingCallEvent,
   JarvisLogoState,
   KnowledgeChunkItem,
   KnowledgeCitation,
   KnowledgeDocItem,
+  LlmProviderId,
+  LlmProviderStatusItem,
   MapsPlaceItem,
   MapsRouteSummary,
   MemoryCategory,
+  MonitorDisplayInfo,
   MonitorTopic,
   MonitorUpdateItem,
   MultiAgentRun,
   NewsBriefingItem,
+  OcrCaptureOptions,
   PendingConfirmationAction,
   PendingMemoryProposal,
   ProactiveAlert,
@@ -84,16 +84,22 @@ import type {
   ScheduleKind,
   ScheduleRecurrence,
   ScheduledItem,
+  ScreenCaptureProgressState,
   ScreenOcrSnapshot,
+  ServerSystemMetrics,
   SkillDefinition,
   SkillVersionEntry,
-  StudioHubId,
+  SpecialistAgentSpec,
+  SystemDiagnosticReport,
   SystemTelemetry,
   TaskLifecycleState,
   TaskPriority,
   VoiceMood,
   WeatherBriefing,
 } from '../types/assistant';
+import { AUGUST_OPERATING_MODES } from '../data/augustModesConfig';
+import { AUGUST_32_AGENTS } from '../data/augustAgentsCatalog';
+import { AUGUST_AZ_SKILLS_CATALOG } from '../data/augustSkillsCatalog';
 import {
   base64Int16ToAudioBuffer,
   float32ToInt16Base64,
@@ -115,14 +121,23 @@ import {
   createSubfolderInDirectory,
   DESKTOP_COMPANION_SCRIPT,
   DesktopCompanionBridge,
+  detectDisplayCaptureSupport,
+  isDisplayCapturePolicyError,
   listAndSearchDirectory,
+  markDisplayCapturePolicyBlocked,
   pickAndReadLocalFile,
   pickDirectoryHandle,
   readBrowserTelemetry,
   resolveClientLaunchIntent,
+  subscribeDisplayCaptureSupport,
   type LocalFileEntry,
 } from '../utils/computerControl';
 import { parseLocalCommand } from '../utils/commandParsers';
+import { APP_INTEGRATION_CATALOG } from '../data/appCatalog';
+import {
+  clearWorkspaceAccessToken,
+  connectGoogleWorkspaceAccount,
+} from '../services/firebase';
 import { Jarvis3DCore } from './Jarvis3DCore';
 import {
   JarvisSidePanels,
@@ -134,11 +149,12 @@ import {
   MapsIntelligenceCard,
   WeatherNewsBriefingCard,
 } from './UniversalIntelligenceCards';
-import { CreationStudios } from './studios/CreationStudios';
-import { DevBugStudio } from './studios/DevBugStudio';
-import { SkillsAgentHub } from './studios/SkillsAgentHub';
-import { PersonalCallHub } from './studios/PersonalCallHub';
-import { SecurityAuditHub } from './studios/SecurityAuditHub';
+import { CommandSidebar } from './command-center/CommandSidebar';
+import { CommandTopBar } from './command-center/CommandTopBar';
+import { CommandCenterGrid } from './command-center/CommandCenterGrid';
+import { CommandSectionViews } from './command-center/CommandSectionViews';
+import { CommandVoiceBar } from './command-center/CommandVoiceBar';
+import { CommandSearchModal } from './command-center/CommandSearchModal';
 
 interface LiveSandboxProps {
   user: User | null;
@@ -313,6 +329,30 @@ interface LiveSandboxProps {
   onSaveWorkflow: (wf: AutomationWorkflow, isUpdate?: boolean) => Promise<void>;
   onDeleteWorkflow: (workflowId: string) => Promise<void>;
   onSaveAgentRun: (run: MultiAgentRun, isUpdate?: boolean) => Promise<void>;
+
+  // App Integration Hub & Cross-Device Bridge
+  appIntegrations: AppIntegrationRecord[];
+  appNotifications: AppNotificationEntry[];
+  companionDevices: CompanionDeviceRecord[];
+  deviceCommands: DeviceCommandRecord[];
+  onSaveAppIntegration: (record: AppIntegrationRecord) => Promise<void>;
+  onDeleteAppIntegration: (appId: string) => Promise<void>;
+  onSaveAppNotification: (entry: AppNotificationEntry) => Promise<void>;
+  onUpdateAppNotificationStatus: (
+    notificationId: string,
+    updates: { status: AppNotificationEntry['status']; redacted?: boolean; preview?: string }
+  ) => Promise<void>;
+  onDeleteAppNotification: (notificationId: string) => Promise<void>;
+  onSaveCompanionDevice: (device: CompanionDeviceRecord) => Promise<void>;
+  onQueueDeviceCommand: (
+    cmd: DeviceCommandRecord,
+    ensureDevice?: CompanionDeviceRecord
+  ) => Promise<void>;
+  onUpdateDeviceCommandStatus: (
+    commandId: string,
+    status: DeviceCommandRecord['status'],
+    resultNote?: string
+  ) => Promise<void>;
 }
 
 interface LaunchTarget {
@@ -561,13 +601,27 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
   onSaveWorkflow,
   onDeleteWorkflow,
   onSaveAgentRun,
+  appIntegrations,
+  appNotifications,
+  companionDevices,
+  deviceCommands,
+  onSaveAppIntegration,
+  onDeleteAppIntegration,
+  onSaveAppNotification,
+  onUpdateAppNotificationStatus,
+  onDeleteAppNotification,
+  onSaveCompanionDevice,
+  onQueueDeviceCommand,
+  onUpdateDeviceCommandStatus,
 }) => {
-  const [activeStudio, setActiveStudio] = useState<StudioHubId>('core');
-  const [devSubTab, setDevSubTab] = useState<'dev' | 'bugfix'>('dev');
-  const [creativeSubTab, setCreativeSubTab] = useState<'3d' | '2d' | '1d'>('3d');
-  const [skillsSubTab, setSkillsSubTab] = useState<'skills' | 'agents' | 'workflows'>('skills');
-  const [personalSubTab, setPersonalSubTab] = useState<'workspace' | 'calls'>('workspace');
-  const [studioNavSeq, setStudioNavSeq] = useState(0);
+  const [activeCommandSection, setActiveCommandSection] =
+    useState<CommandSectionId>('command_center');
+  const [toolsInitialSubTab, setToolsInitialSubTab] = useState<
+    'skills' | 'apps' | 'calls' | 'smarthome' | 'public_apis'
+  >('skills');
+  const [commandSearchOpen, setCommandSearchOpen] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [showLegacySidePanels, setShowLegacySidePanels] = useState(false);
   const [avatarMode, setAvatarMode] = useState<CoreAvatarMode>(() => {
     try {
       const saved = localStorage.getItem('jarvis_avatar_mode_v1');
@@ -660,6 +714,356 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
   const [pcHardwareTelemetry, setPcHardwareTelemetry] = useState<HardwareTelemetry | null>(null);
   const [screenOcrSnapshot, setScreenOcrSnapshot] = useState<ScreenOcrSnapshot | null>(null);
   const [agenticSteps, setAgenticSteps] = useState<AgenticStepItem[]>([]);
+  const [displayCaptureSupport, setDisplayCaptureSupport] =
+    useState<DisplayCaptureSupportStatus>(() => detectDisplayCaptureSupport());
+  const [screenCaptureProgress, setScreenCaptureProgress] =
+    useState<ScreenCaptureProgressState | null>(null);
+  const [availableMonitors, setAvailableMonitors] = useState<MonitorDisplayInfo[]>([]);
+  const [openWindows, setOpenWindows] = useState<Array<{ title: string; hwnd?: number }>>([]);
+  const [ocrOptions, setOcrOptions] = useState<OcrCaptureOptions>({
+    targetMode: 'primary',
+    monitorIndex: 1,
+    language: 'en+bn',
+    preprocess: 'auto',
+    retentionSeconds: 0,
+    allowExternalVision: false,
+  });
+  const ocrOptionsRef = useRef<OcrCaptureOptions>(ocrOptions);
+  ocrOptionsRef.current = ocrOptions;
+  const [llmProviders, setLlmProviders] = useState<LlmProviderStatusItem[]>([]);
+  const [routingConfig, setRoutingConfig] = useState<AiRoutingConfig>({
+    strategy: 'role_auto',
+    manualProvider: 'gemini',
+    autoFailover: true,
+    autoModelSwitch: true,
+    roleAssignments: {
+      primary: 'gemini',
+      secondary: 'openai',
+      fast: 'groq',
+      reasoning: 'claude',
+      gateway: 'openrouter',
+      local: 'ollama',
+    },
+    failoverOrder: ['gemini', 'openai', 'groq', 'claude', 'openrouter', 'ollama'],
+  });
+  const [serverMetrics, setServerMetrics] = useState<ServerSystemMetrics | null>(null);
+  const [activeModeId, setActiveModeId] = useState<AugustOperatingModeId>(
+    config.operatingModeId || 'hybrid'
+  );
+  const [operatingModes, setOperatingModes] = useState<AugustOperatingModeSpec[]>(
+    AUGUST_OPERATING_MODES
+  );
+  const [hybridProviders, setHybridProviders] = useState<HybridProviderRuntimeItem[]>([]);
+  const [azSkills, setAzSkills] = useState<AugustSkillRegistryEntry[]>(AUGUST_AZ_SKILLS_CATALOG);
+  const [agents32, setAgents32] = useState<SpecialistAgentSpec[]>(AUGUST_32_AGENTS);
+  const [corePlugins, setCorePlugins] = useState<AugustPluginRecord[]>([]);
+  const [diagnosticsReport, setDiagnosticsReport] = useState<SystemDiagnosticReport | null>(null);
+
+  useEffect(() => {
+    return subscribeDisplayCaptureSupport((status) => {
+      setDisplayCaptureSupport(status);
+    });
+  }, []);
+
+  const fetchLlmStatus = useCallback(async (forceRefresh = false) => {
+    try {
+      const res = await fetch(`/api/llm/status${forceRefresh ? '?refresh=1' : ''}`);
+      if (!res.ok) return;
+      const body = (await res.json()) as {
+        providers?: LlmProviderStatusItem[];
+        routingConfig?: AiRoutingConfig;
+      };
+      if (Array.isArray(body.providers)) {
+        setLlmProviders(body.providers);
+      }
+      if (body.routingConfig) {
+        setRoutingConfig(body.routingConfig);
+      }
+    } catch {
+      // non-fatal
+    }
+  }, []);
+
+  const fetchServerMetrics = useCallback(async () => {
+    try {
+      const res = await fetch('/api/system/metrics');
+      if (!res.ok) return;
+      const body = (await res.json()) as {
+        metrics?: ServerSystemMetrics;
+      } & Partial<ServerSystemMetrics>;
+      const metrics = body.metrics || body;
+      if (typeof metrics.cpuPercent === 'number') {
+        setServerMetrics(metrics as ServerSystemMetrics);
+      }
+    } catch {
+      // non-fatal
+    }
+  }, []);
+
+  const fetchCoreOverview = useCallback(async (companionOnline = false) => {
+    try {
+      const res = await fetch(`/api/core/overview?companion=${companionOnline ? '1' : '0'}`);
+      if (!res.ok) return;
+      const body = (await res.json()) as {
+        ok?: boolean;
+        activeModeId?: AugustOperatingModeId;
+        modes?: AugustOperatingModeSpec[];
+        providers?: HybridProviderRuntimeItem[];
+        agents?: SpecialistAgentSpec[];
+        skills?: AugustSkillRegistryEntry[];
+        plugins?: AugustPluginRecord[];
+        diagnostics?: SystemDiagnosticReport;
+      };
+      if (body.activeModeId) setActiveModeId(body.activeModeId);
+      if (Array.isArray(body.modes)) setOperatingModes(body.modes);
+      if (Array.isArray(body.providers)) setHybridProviders(body.providers);
+      if (Array.isArray(body.agents)) setAgents32(body.agents);
+      if (Array.isArray(body.skills)) setAzSkills(body.skills);
+      if (Array.isArray(body.plugins)) setCorePlugins(body.plugins);
+      if (body.diagnostics) setDiagnosticsReport(body.diagnostics);
+    } catch {
+      // non-fatal
+    }
+  }, []);
+
+  const handleSwitchOperatingMode = useCallback(
+    async (modeId: AugustOperatingModeId) => {
+      try {
+        const res = await fetch('/api/core/mode', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ modeId }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          activeModeId?: AugustOperatingModeId;
+          mode?: AugustOperatingModeSpec;
+        };
+        if (data.ok && data.activeModeId) {
+          setActiveModeId(data.activeModeId);
+          if (data.mode) {
+            onUpdateConfig((prev) => ({
+              ...prev,
+              operatingModeId: data.activeModeId,
+              aiMode: data.mode!.mappedAiMode,
+            }));
+          }
+          void fetchCoreOverview();
+        }
+      } catch {
+        // non-fatal
+      }
+    },
+    [fetchCoreOverview, onUpdateConfig]
+  );
+
+  const handleRefreshHybridProviders = useCallback(async (live: boolean) => {
+    try {
+      const res = await fetch(`/api/core/providers?live=${live ? '1' : '0'}`);
+      if (!res.ok) return;
+      const body = (await res.json()) as { providers?: HybridProviderRuntimeItem[] };
+      if (Array.isArray(body.providers)) setHybridProviders(body.providers);
+    } catch {
+      // non-fatal
+    }
+  }, []);
+
+  const handleToggleHybridProvider = useCallback(
+    async (providerId: HybridProviderId, enabled: boolean) => {
+      try {
+        const res = await fetch(`/api/core/providers/${encodeURIComponent(providerId)}/toggle`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled }),
+        });
+        const body = (await res.json()) as { providers?: HybridProviderRuntimeItem[] };
+        if (Array.isArray(body.providers)) setHybridProviders(body.providers);
+      } catch {
+        // non-fatal
+      }
+    },
+    []
+  );
+
+  const handleTestHybridProvider = useCallback(async (providerId: HybridProviderId) => {
+    try {
+      const res = await fetch(`/api/core/providers/${encodeURIComponent(providerId)}/test`, {
+        method: 'POST',
+      });
+      const body = (await res.json()) as { providers?: HybridProviderRuntimeItem[] };
+      if (Array.isArray(body.providers)) setHybridProviders(body.providers);
+    } catch {
+      // non-fatal
+    }
+  }, []);
+
+  const handleRouteHybridPrompt = useCallback(
+    async (prompt: string, preferredProvider?: HybridProviderId): Promise<HybridRouteResult | null> => {
+      try {
+        const res = await fetch('/api/core/route', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt, preferredProvider, modeId: activeModeId }),
+        });
+        const body = (await res.json()) as HybridRouteResult & {
+          providers?: HybridProviderRuntimeItem[];
+        };
+        if (Array.isArray(body.providers)) setHybridProviders(body.providers);
+        return body;
+      } catch {
+        return null;
+      }
+    },
+    [activeModeId]
+  );
+
+  const handleToggleCorePlugin = useCallback(async (pluginId: string, enabled: boolean) => {
+    try {
+      const res = await fetch(`/api/core/plugins/${encodeURIComponent(pluginId)}/toggle`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled }),
+      });
+      const body = (await res.json()) as { plugins?: AugustPluginRecord[] };
+      if (Array.isArray(body.plugins)) setCorePlugins(body.plugins);
+    } catch {
+      // non-fatal
+    }
+  }, []);
+
+  const handleConnectProvider = useCallback(
+    async (
+      providerId: LlmProviderId,
+      payload: { apiKey?: string; baseUrl?: string; model?: string; useEnv?: boolean }
+    ): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const res = await fetch(
+          `/api/integrations/providers/${encodeURIComponent(providerId)}/connect`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          }
+        );
+        const body = (await res.json()) as {
+          ok?: boolean;
+          providers?: LlmProviderStatusItem[];
+          error?: string;
+        };
+        if (Array.isArray(body.providers)) setLlmProviders(body.providers);
+        void handleRefreshHybridProviders(false);
+        return { ok: Boolean(body.ok), error: body.error };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Unable to connect provider.',
+        };
+      }
+    },
+    [handleRefreshHybridProviders]
+  );
+
+  const handleDisconnectProvider = useCallback(
+    async (providerId: LlmProviderId) => {
+      try {
+        const res = await fetch(
+          `/api/integrations/providers/${encodeURIComponent(providerId)}/disconnect`,
+          { method: 'POST' }
+        );
+        const body = (await res.json()) as { providers?: LlmProviderStatusItem[] };
+        if (Array.isArray(body.providers)) setLlmProviders(body.providers);
+        void handleRefreshHybridProviders(false);
+      } catch {
+        // non-fatal
+      }
+    },
+    [handleRefreshHybridProviders]
+  );
+
+  const handleTestProvider = useCallback(
+    async (providerId: LlmProviderId) => {
+      try {
+        const res = await fetch(
+          `/api/integrations/providers/${encodeURIComponent(providerId)}/test`,
+          { method: 'POST' }
+        );
+        const body = (await res.json()) as { providers?: LlmProviderStatusItem[] };
+        if (Array.isArray(body.providers)) setLlmProviders(body.providers);
+        void handleRefreshHybridProviders(false);
+      } catch {
+        // non-fatal
+      }
+    },
+    [handleRefreshHybridProviders]
+  );
+
+  const handleSelectProviderModel = useCallback(
+    async (providerId: LlmProviderId, model: string) => {
+      try {
+        const res = await fetch(
+          `/api/integrations/providers/${encodeURIComponent(providerId)}/model`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ model }),
+          }
+        );
+        const body = (await res.json()) as { providers?: LlmProviderStatusItem[] };
+        if (Array.isArray(body.providers)) setLlmProviders(body.providers);
+        void handleRefreshHybridProviders(false);
+      } catch {
+        // non-fatal
+      }
+    },
+    [handleRefreshHybridProviders]
+  );
+
+  const handleSelectHybridProviderModel = useCallback(
+    async (providerId: HybridProviderId, model: string) => {
+      if (providerId === 'local_deterministic') return;
+      await handleSelectProviderModel(providerId as LlmProviderId, model);
+    },
+    [handleSelectProviderModel]
+  );
+
+  const handleUpdateRoutingConfig = useCallback(async (patch: Partial<AiRoutingConfig>) => {
+    try {
+      const res = await fetch('/api/integrations/routing', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      const body = (await res.json()) as { ok?: boolean; routingConfig?: AiRoutingConfig };
+      if (body.ok && body.routingConfig) {
+        setRoutingConfig(body.routingConfig);
+      }
+    } catch {
+      // non-fatal
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchLlmStatus();
+    void fetchServerMetrics();
+    void fetchCoreOverview();
+    const llmId = window.setInterval(() => void fetchLlmStatus(true), 30_000);
+    const sysId = window.setInterval(() => void fetchServerMetrics(), 10_000);
+    return () => {
+      window.clearInterval(llmId);
+      window.clearInterval(sysId);
+    };
+  }, [fetchLlmStatus, fetchServerMetrics, fetchCoreOverview]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   // Computer Control local folder & telemetry
   const dirHandleRef = useRef<FileSystemDirectoryHandle | null>(null);
@@ -674,6 +1078,8 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
     online: typeof navigator !== 'undefined' ? navigator.onLine : true,
     micPermission: 'unknown',
     companionConnected: false,
+    companionState: 'offline',
+    companionDiagnostic: 'Initializing local Desktop Companion probe...',
     companionEndpoint: config.companionUrl || 'ws://127.0.0.1:4849',
     crossOriginIsolated:
       typeof window !== 'undefined' ? Boolean(window.crossOriginIsolated) : false,
@@ -755,6 +1161,14 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
   skillsRef.current = skills;
   const onLogCallRef = useRef(onLogCall);
   onLogCallRef.current = onLogCall;
+  const appIntegrationsRef = useRef(appIntegrations);
+  appIntegrationsRef.current = appIntegrations;
+  const appNotificationsRef = useRef(appNotifications);
+  appNotificationsRef.current = appNotifications;
+  const onSaveAppIntegrationRef = useRef(onSaveAppIntegration);
+  onSaveAppIntegrationRef.current = onSaveAppIntegration;
+  const onQueueDeviceCommandRef = useRef(onQueueDeviceCommand);
+  onQueueDeviceCommandRef.current = onQueueDeviceCommand;
 
   useEffect(() => {
     try {
@@ -838,7 +1252,7 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
     };
   }, [config.wakeEngine, config.picovoiceAccessKey, config.companionUrl]);
 
-  // Desktop Companion WebSocket initialization + background schedule_due & desktop_context listener
+  // Desktop Companion WebSocket initialization + auto-connect + heartbeat & desktop_context listener
   useEffect(() => {
     const endpoint = config.companionUrl || 'ws://127.0.0.1:4849';
     const bridge = new DesktopCompanionBridge(
@@ -863,6 +1277,57 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
               }));
             }
           });
+          void bridge.listMonitors().then((res) => {
+            const raw = res.data?.monitors;
+            if (res.ok && Array.isArray(raw)) {
+              setAvailableMonitors(raw as MonitorDisplayInfo[]);
+            }
+          });
+          void bridge.sendCommand('companion_list_windows', {}).then((res) => {
+            const wins = res.data?.windows;
+            if (res.ok && Array.isArray(wins)) {
+              setOpenWindows(
+                wins
+                  .filter((w): w is { title: string; hwnd?: number } => Boolean(w && typeof (w as { title?: unknown }).title === 'string'))
+                  .slice(0, 40)
+              );
+            }
+          });
+          void bridge.checkDevTools().then((res) => {
+            if (!res.ok || !res.data) return;
+            void fetch('/api/integrations/companion-sync', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                companionConnected: true,
+                deviceId: bridge.getDeviceId(),
+                devTools: res.data.devTools,
+                ollama: res.data.ollama,
+              }),
+            })
+              .then((r) => (r.ok ? r.json() : null))
+              .then((body: { providers?: LlmProviderStatusItem[] } | null) => {
+                if (body && Array.isArray(body.providers)) {
+                  setLlmProviders(body.providers);
+                  void handleRefreshHybridProviders(false);
+                }
+              })
+              .catch(() => {});
+          });
+        } else {
+          void fetch('/api/integrations/companion-sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ companionConnected: false }),
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((body: { providers?: LlmProviderStatusItem[] } | null) => {
+              if (body && Array.isArray(body.providers)) {
+                setLlmProviders(body.providers);
+                void handleRefreshHybridProviders(false);
+              }
+            })
+            .catch(() => {});
         }
       },
       (eventName, payload) => {
@@ -907,13 +1372,29 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
             String(payload.appSource || 'Phone Companion')
           );
         }
+      },
+      (snap) => {
+        setTelemetry((prev) => ({
+          ...prev,
+          companionConnected: snap.connected,
+          companionState: snap.status,
+          companionDiagnostic: snap.diagnostic,
+          companionLatencyMs: snap.latencyMs,
+          companionDeviceId: snap.deviceId,
+          companionLastHeartbeatAt: snap.lastHeartbeatAt,
+          pythonAgentConnected: snap.connected
+            ? snap.pythonAgentReady ?? prev.pythonAgentConnected
+            : false,
+        }));
       }
     );
-    bridge.setPairingToken(configRef.current.companionPairingToken);
+    bridge.enableAutoConnect(true);
     companionRef.current = bridge;
     setCompanionBridgeState(bridge);
+    void bridge.connect(endpoint, configRef.current.companionPairingToken);
     return () => {
-      bridge.disconnect();
+      bridge.enableAutoConnect(false);
+      bridge.disconnect(true);
       if (companionRef.current === bridge) {
         companionRef.current = null;
       }
@@ -1330,10 +1811,67 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
           setActionNotice('All personal memories have been cleared.');
           return;
         }
-        if (actionType === 'capture_screenshot') {
-          if (companionRef.current?.connected) {
-            const res = await companionRef.current.captureScreenOcr();
+        if (actionType === 'companion_screen_ocr' || actionType === 'capture_screenshot') {
+          const bridge = companionRef.current;
+          const targetGoal = String(args.target || 'screen');
+          const opts = ocrOptionsRef.current;
+          const requestId = `ocr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+          let isCompanionReady = Boolean(bridge?.connected);
+          if (bridge && !isCompanionReady) {
+            setScreenCaptureProgress({
+              phase: 'checking_companion',
+              providerStatus: 'Connecting',
+              provider: 'companion',
+              requestId,
+              deviceId: bridge.getDeviceId(),
+              message: 'Checking authenticated Windows Desktop Companion connection...',
+              updatedAt: new Date().toISOString(),
+            });
+            await bridge.probeHttpHealth();
+            isCompanionReady = await bridge.ensureConnected(2500);
+          }
+
+          if (bridge && isCompanionReady) {
+            setActiveCommandSection('pc_control');
+            setActiveRightTab('pcvision');
+            setTaskState('EXECUTING');
+            setScreenCaptureProgress({
+              phase: 'capturing',
+              providerStatus: 'Capturing',
+              provider: 'companion',
+              requestId,
+              deviceId: bridge.getDeviceId(),
+              message: `Capturing Windows ${opts.targetMode || 'primary'} target (${opts.language || 'en+bn'})...`,
+              updatedAt: new Date().toISOString(),
+            });
+            setAgenticSteps([
+              { index: 1, label: 'Authenticate paired Windows device', status: 'completed' },
+              { index: 2, label: `Capture Windows ${opts.targetMode || 'primary'} frame`, status: 'running' },
+              { index: 3, label: `Run local RapidOCR (${opts.language || 'en+bn'})`, status: 'pending' },
+            ]);
+
+            const res = await bridge.captureScreenOcr({
+              ...opts,
+              userApproved: true,
+              target: targetGoal,
+              requestId,
+            });
             if (res.ok && res.data) {
+              const ocrText = String(res.data.ocrText || '');
+              const ocrEngine =
+                typeof res.data.ocrEngine === 'string'
+                  ? res.data.ocrEngine
+                  : 'rapidocr-onnxruntime';
+              setScreenCaptureProgress({
+                phase: 'running_ocr',
+                providerStatus: 'Processing OCR',
+                provider: 'companion',
+                requestId,
+                ocrEngine,
+                deviceId: bridge.getDeviceId(),
+                message: `Processing local OCR (${ocrEngine})...`,
+                updatedAt: new Date().toISOString(),
+              });
               const snap: ScreenOcrSnapshot = {
                 capturedAt: new Date().toISOString(),
                 width: typeof res.data.width === 'number' ? res.data.width : undefined,
@@ -1341,21 +1879,250 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
                 activeApp: typeof res.data.activeApp === 'string' ? res.data.activeApp : undefined,
                 windowTitle:
                   typeof res.data.windowTitle === 'string' ? res.data.windowTitle : undefined,
-                ocrText: String(res.data.ocrText || ''),
+                monitorIndex:
+                  typeof res.data.monitorIndex === 'number' ? res.data.monitorIndex : opts.monitorIndex,
+                targetMode: opts.targetMode,
+                languageRequested: opts.language,
+                ocrLanguagesUsed: Array.isArray(res.data.ocrLanguagesUsed)
+                  ? (res.data.ocrLanguagesUsed as string[])
+                  : undefined,
+                languageNotice:
+                  typeof res.data.languageNotice === 'string' ? res.data.languageNotice : undefined,
+                preprocessMode: opts.preprocess,
+                retentionSeconds: opts.retentionSeconds,
+                retentionPolicyApplied:
+                  typeof res.data.retentionPolicyApplied === 'string'
+                    ? res.data.retentionPolicyApplied
+                    : undefined,
+                ocrText,
+                ocrEngine,
+                captureSource: 'companion',
+                deviceId:
+                  typeof res.data.deviceId === 'string'
+                    ? res.data.deviceId
+                    : bridge.getDeviceId(),
                 imageBase64:
                   typeof res.data.imageBase64 === 'string' ? res.data.imageBase64 : undefined,
               };
               setScreenOcrSnapshot(snap);
-              setShowRightPanel(true);
-              setActiveRightTab('pcvision');
-              setActionNotice('Captured desktop screen with Python OCR Vision.');
+
+              let spoken = ocrText.trim()
+                ? `Captured ${snap.width || ''}×${snap.height || ''} locally (${(snap.ocrLanguagesUsed || ['en']).join('+')}, ${ocrText.length} chars): ${ocrText.slice(0, 180)}`
+                : res.message;
+
+              // Strictly local by default; external Gemini Vision only when user explicitly opts in
+              if (opts.allowExternalVision && !quotaStatusRef.current.limited && (snap.imageBase64 || snap.ocrText)) {
+                try {
+                  const headers = await getAuthHeadersRef.current();
+                  const vRes = await fetch('/api/pc/verify-screen', {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({
+                      goal: targetGoal,
+                      imageBase64: snap.imageBase64,
+                      ocrText: snap.ocrText,
+                    }),
+                  });
+                  if (vRes.ok) {
+                    const vData = (await vRes.json()) as { summary?: string };
+                    if (vData.summary) {
+                      snap.verificationSummary = vData.summary;
+                      spoken = vData.summary;
+                      setScreenOcrSnapshot({ ...snap });
+                    }
+                  }
+                } catch {
+                  // non-fatal; local OCR text already extracted
+                }
+              }
+
+              setAgenticSteps([
+                { index: 1, label: 'Authenticate paired Windows device', status: 'completed' },
+                { index: 2, label: `Capture Windows ${opts.targetMode || 'primary'} frame`, status: 'completed' },
+                {
+                  index: 3,
+                  label: `Run local RapidOCR (${opts.language || 'en+bn'})`,
+                  status: 'completed',
+                  detail: `${ocrText.length} chars (${ocrEngine})`,
+                },
+              ]);
+              setScreenCaptureProgress({
+                phase: 'completed',
+                providerStatus: 'Completed',
+                provider: 'companion',
+                requestId,
+                ocrEngine,
+                deviceId: snap.deviceId,
+                message: `Extracted ${ocrText.length} chars locally via ${ocrEngine}.`,
+                updatedAt: new Date().toISOString(),
+              });
+              setActionNotice(`Captured Windows screen & extracted ${ocrText.length} chars via ${ocrEngine}.`);
+              setJarvisSubtitle(spoken);
+              setActiveScopeLabel('PC Companion');
               setTaskState('COMPLETED');
+              onRecordExecutionLog({
+                command: 'Capture Screen OCR (Windows Companion)',
+                intent: 'companion_screen_ocr',
+                source: 'companion',
+                status: 'COMPLETED',
+                detail: spoken,
+                verified: true,
+              });
+              await speakWithAgentVoice(spoken, { updateCoreState: true });
               return;
             }
+
+            setAgenticSteps([
+              { index: 1, label: 'Authenticate paired Windows device', status: 'completed' },
+              {
+                index: 2,
+                label: 'Capture Windows desktop & run RapidOCR',
+                status: 'failed',
+                detail: res.message,
+              },
+            ]);
+            setScreenCaptureProgress({
+              phase: 'error',
+              providerStatus: 'Failed',
+              provider: 'companion',
+              requestId,
+              deviceId: bridge.getDeviceId(),
+              message: res.message,
+              error: res.message,
+              updatedAt: new Date().toISOString(),
+            });
+            setErrorMessage(res.message);
+            setJarvisSubtitle(res.message);
+            setTaskState('FAILED');
+            onRecordExecutionLog({
+              command: 'Capture Screen OCR (Windows Companion)',
+              intent: 'companion_screen_ocr',
+              source: 'companion',
+              status: 'FAILED',
+              detail: res.message,
+              verified: false,
+            });
+            await speakWithAgentVoice(res.message, { updateCoreState: true });
+            return;
           }
-          const shot = await captureSingleScreenshot();
-          setScreenshotPreview(shot);
-          setActionNotice(`Captured screen frame (${shot.width}×${shot.height}).`);
+
+          // Optional browser capture fallback ONLY when supported and NOT blocked by permissions policy
+          const policyStatus = detectDisplayCaptureSupport();
+          setDisplayCaptureSupport(policyStatus);
+          if (!policyStatus.supported || policyStatus.policyBlocked) {
+            setActiveCommandSection('pc_control');
+            setActiveRightTab('pcvision');
+            setScreenCaptureProgress({
+              phase: 'error',
+              providerStatus: 'Companion Offline',
+              provider: 'none',
+              requestId,
+              message:
+                'Windows Desktop Companion is offline and browser display-capture is blocked by the Preview permissions policy.',
+              error: policyStatus.reason,
+              updatedAt: new Date().toISOString(),
+            });
+            setErrorMessage(policyStatus.reason);
+            setJarvisSubtitle(policyStatus.reason);
+            setTaskState('FAILED');
+            return;
+          }
+
+          setActiveCommandSection('pc_control');
+          setActiveRightTab('pcvision');
+          setTaskState('EXECUTING');
+          setScreenCaptureProgress({
+            phase: 'capturing',
+            providerStatus: 'Capturing',
+            provider: 'browser',
+            requestId,
+            message: 'Requesting optional browser screen capture fallback...',
+            updatedAt: new Date().toISOString(),
+          });
+          try {
+            const shot = await captureSingleScreenshot();
+            setScreenshotPreview(shot);
+            const browserSnap: ScreenOcrSnapshot = {
+              capturedAt: new Date().toISOString(),
+              width: shot.width,
+              height: shot.height,
+              activeApp: 'Browser Display Capture',
+              windowTitle: `${shot.width}×${shot.height} (Optional Browser Fallback)`,
+              ocrText: '',
+              ocrEngine: opts.allowExternalVision ? 'Gemini Vision Fallback' : 'Browser Frame Capture (Local)',
+              captureSource: 'browser',
+              imageBase64: shot.dataUrl.replace(/^data:image\/\w+;base64,/, ''),
+            };
+            let spokenSummary = `Captured ${shot.width}×${shot.height} via optional browser display capture.`;
+            if (opts.allowExternalVision && !quotaStatusRef.current.limited) {
+              try {
+                const headers = await getAuthHeadersRef.current();
+                const vRes = await fetch('/api/pc/verify-screen', {
+                  method: 'POST',
+                  headers,
+                  body: JSON.stringify({
+                    goal: 'Extract visible text and summarize active screen context.',
+                    imageBase64: shot.dataUrl,
+                  }),
+                });
+                if (vRes.ok) {
+                  const vData = (await vRes.json()) as { summary?: string };
+                  if (vData.summary) {
+                    browserSnap.verificationSummary = vData.summary;
+                    spokenSummary = vData.summary;
+                  }
+                }
+              } catch {
+                // non-fatal
+              }
+            }
+            setScreenOcrSnapshot(browserSnap);
+            setScreenCaptureProgress({
+              phase: 'completed',
+              providerStatus: 'Completed',
+              provider: 'browser',
+              requestId,
+              ocrEngine: browserSnap.ocrEngine,
+              message: `Captured ${shot.width}×${shot.height} via optional browser fallback (Companion offline).`,
+              updatedAt: new Date().toISOString(),
+            });
+            setActionNotice(
+              `Captured screen via optional Browser Display Capture (${shot.width}×${shot.height}). Companion stays Offline.`
+            );
+            setJarvisSubtitle(spokenSummary);
+            setTaskState('COMPLETED');
+          } catch (err) {
+            if (isDisplayCapturePolicyError(err)) {
+              const blocked = markDisplayCapturePolicyBlocked(
+                err instanceof Error ? err.message : undefined
+              );
+              setDisplayCaptureSupport(blocked);
+              setScreenCaptureProgress({
+                phase: 'error',
+                providerStatus: 'Failed',
+                provider: 'none',
+                requestId,
+                message: 'Browser display-capture blocked by permissions policy.',
+                error: blocked.reason,
+                updatedAt: new Date().toISOString(),
+              });
+              setErrorMessage(blocked.reason);
+              setJarvisSubtitle(blocked.reason);
+            } else {
+              const msg = err instanceof Error ? err.message : 'Browser screen capture failed.';
+              setScreenCaptureProgress({
+                phase: 'error',
+                providerStatus: 'Failed',
+                provider: 'browser',
+                requestId,
+                message: msg,
+                error: msg,
+                updatedAt: new Date().toISOString(),
+              });
+              setErrorMessage(msg);
+            }
+            setTaskState('FAILED');
+          }
           return;
         }
         if (actionType === 'place_outgoing_call') {
@@ -1400,6 +2167,103 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
           await speakWithAgentVoice(`Initiating call to ${contactName}, Sir.`, { updateCoreState: true });
           return;
         }
+        if (actionType === 'app_send_message') {
+          const appId = String(args.appId || '').toLowerCase();
+          const appName = String(args.appName || appId || 'App');
+          const recipient = String(args.recipient || '').trim();
+          const text = String(args.text || '').trim();
+          if (!appId || !recipient || !text) {
+            throw new Error('Recipient, target app, and message text are required.');
+          }
+          setTaskState('EXECUTING');
+          let resultMsg = '';
+          let sentOk = false;
+
+          if (appId === 'telegram') {
+            const res = await fetch('/api/apps/telegram/send', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ chatId: recipient, text, confirmed: true }),
+            });
+            const data = (await res.json()) as { ok?: boolean; message?: string; error?: string };
+            if (!res.ok || !data.ok) {
+              throw new Error(data.error || 'Telegram send failed.');
+            }
+            sentOk = true;
+            resultMsg = data.message || `Sent Telegram message to ${recipient}.`;
+          } else if (appId === 'discord') {
+            const res = await fetch('/api/apps/discord/send', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ channelId: recipient, content: text, confirmed: true }),
+            });
+            const data = (await res.json()) as { ok?: boolean; message?: string; error?: string };
+            if (!res.ok || !data.ok) {
+              throw new Error(data.error || 'Discord send failed.');
+            }
+            sentOk = true;
+            resultMsg = data.message || `Sent Discord message to channel ${recipient}.`;
+          } else if (appId === 'whatsapp') {
+            const res = await fetch('/api/apps/whatsapp-cloud/send', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ to: recipient, text, confirmed: true }),
+            });
+            const data = (await res.json()) as { ok?: boolean; message?: string; error?: string };
+            if (res.ok && data.ok) {
+              sentOk = true;
+              resultMsg = data.message || `Sent WhatsApp Business message to ${recipient}.`;
+            } else {
+              const digits = recipient.replace(/[^0-9]/g, '');
+              if (digits.length >= 6) {
+                const waUrl = `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+                window.open(waUrl, '_blank', 'noopener,noreferrer');
+                sentOk = true;
+                resultMsg = `Opened official WhatsApp quick-compose for ${recipient}.`;
+              } else {
+                throw new Error(
+                  data.error ||
+                    'Connect WhatsApp Business Cloud API or enter a full phone number with country code for wa.me quick-compose.'
+                );
+              }
+            }
+          } else {
+            const catalog = APP_INTEGRATION_CATALOG.find((c) => c.appId === appId);
+            const fallbackUrl = catalog?.webUrl || 'https://www.messenger.com';
+            window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
+            sentOk = true;
+            resultMsg = `Opened ${appName} to complete confirmed message to ${recipient}.`;
+          }
+
+          setActionNotice(resultMsg);
+          setJarvisSubtitle(resultMsg);
+          setTaskState(sentOk ? 'COMPLETED' : 'FAILED');
+          onRecordExecutionLog({
+            command: `message ${recipient} on ${appName}`,
+            intent: 'app_send_message',
+            source: 'app_hub',
+            status: sentOk ? 'COMPLETED' : 'FAILED',
+            detail: resultMsg,
+            verified: sentOk,
+          });
+          await speakWithAgentVoice(resultMsg, { updateCoreState: true });
+          return;
+        }
+        if (actionType === 'app_device_command') {
+          const cmd = args.command as DeviceCommandRecord | undefined;
+          const device = args.device as CompanionDeviceRecord | undefined;
+          if (cmd) {
+            await onQueueDeviceCommandRef.current(cmd, device);
+            const note = `Queued cross-device command: ${cmd.payloadSummary}`;
+            setActionNotice(note);
+            setJarvisSubtitle(note);
+            setTaskState('COMPLETED');
+          }
+          return;
+        }
         if (actionType === 'companion_clipboard_write') {
           const textToCopy = String(args.text || args.value || '');
           let wrote = false;
@@ -1417,6 +2281,49 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
           setActionNotice(msg);
           setJarvisSubtitle(msg);
           setTaskState(wrote ? 'COMPLETED' : 'FAILED');
+          return;
+        }
+        if (actionType === 'public_api_execute') {
+          const headers = await getAuthHeadersRef.current();
+          const res = await fetch('/api/public-apis/execute', {
+            method: 'POST',
+            headers: { ...headers, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              apiId: String(args.apiId || ''),
+              method: args.method ? String(args.method) : undefined,
+              path: args.path ? String(args.path) : undefined,
+              queryParams: (args.queryParams as Record<string, string>) || undefined,
+              userConfirmed: true,
+            }),
+          });
+          const data = (await res.json()) as {
+            ok?: boolean;
+            apiName?: string;
+            statusCode?: number;
+            latencyMs?: number;
+            rawPreview?: string;
+            error?: string;
+          };
+          const ok = Boolean(res.ok && data.ok);
+          const msg = ok
+            ? `Executed ${data.apiName || String(args.apiName || 'Public API')} cleanly (${
+                data.statusCode || 200
+              }, ${data.latencyMs || 0}ms): ${(data.rawPreview || '').slice(0, 180)}`
+            : `Failed to execute ${data.apiName || String(args.apiName || 'Public API')}: ${
+                data.error || 'Request error'
+              }`;
+          setActionNotice(msg);
+          setJarvisSubtitle(msg);
+          setTaskState(ok ? 'COMPLETED' : 'FAILED');
+          onRecordExecutionLog({
+            command: `Public API: ${String(args.apiName || args.apiId)}`,
+            intent: 'public_api_execute',
+            source: 'skills',
+            status: ok ? 'COMPLETED' : 'FAILED',
+            detail: msg,
+            verified: ok,
+          });
+          await speakWithAgentVoice(msg, { updateCoreState: true });
           return;
         }
         if (actionType === 'create_local_folder') {
@@ -1482,7 +2389,7 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
                 actionType === 'companion_mouse_action' ||
                 actionType === 'companion_keyboard_action')
             ) {
-              const ocrRes = await bridge.captureScreenOcr().catch(() => null);
+              const ocrRes = await bridge.captureScreenOcr({ userApproved: true }).catch(() => null);
               if (ocrRes?.ok && ocrRes.data) {
                 const snap: ScreenOcrSnapshot = {
                   capturedAt: new Date().toISOString(),
@@ -1613,83 +2520,152 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
         return;
       }
 
-      // Safe read-only Windows Agent discovery & OCR Vision
+      // Capture Screen & Native Windows Screen OCR:
+      // 1. Automatically check Companion connection
+      // 2. Never repeatedly invoke getDisplayMedia when browser permissions policy blocks it
+      // 3. Require explicit user approval before native Windows capture + local OCR
+      if (action === 'companion_screen_ocr' || action === 'capture_screenshot') {
+        const bridge = companionRef.current;
+        void (async () => {
+          setActiveCommandSection('pc_control');
+          setActiveRightTab('pcvision');
+          let isCompanionReady = Boolean(bridge?.connected);
+
+          if (bridge && !isCompanionReady) {
+            setScreenCaptureProgress({
+              phase: 'checking_companion',
+              providerStatus: 'Connecting',
+              provider: 'companion',
+              deviceId: bridge.getDeviceId(),
+              message: 'Checking Windows Desktop Companion connection...',
+              updatedAt: new Date().toISOString(),
+            });
+            await bridge.probeHttpHealth();
+            isCompanionReady = await bridge.ensureConnected(2500);
+          }
+
+          if (bridge && isCompanionReady) {
+            const devId = bridge.getDeviceId();
+            const opts = ocrOptionsRef.current;
+            setScreenCaptureProgress({
+              phase: 'awaiting_approval',
+              providerStatus: 'Authenticated',
+              provider: 'companion',
+              deviceId: devId,
+              ocrEngine: 'rapidocr-onnxruntime',
+              message: `Paired device (${devId}) authenticated. Awaiting explicit user approval to capture Windows screen.`,
+              updatedAt: new Date().toISOString(),
+            });
+            setPendingConfirmation({
+              id: payload.callId || `conf_ocr_${Date.now()}`,
+              toolName: 'computer_control',
+              title: 'Approve Native Windows Screen Capture & Local OCR',
+              description: `Capture ${opts.targetMode || 'primary'} from paired Windows device (${devId}) and process ${opts.language || 'en+bn'} OCR locally (retention: ${opts.retentionSeconds === 0 ? 'delete immediately' : `${opts.retentionSeconds}s`}).`,
+              target: target || 'Windows Desktop Screen',
+              actionType: 'companion_screen_ocr',
+              args: { target: target || 'screen', userApproved: true },
+              riskLevel: 'medium',
+              callId: payload.callId,
+            });
+            return;
+          }
+
+          const policyStatus = detectDisplayCaptureSupport();
+          setDisplayCaptureSupport(policyStatus);
+          if (!policyStatus.supported || policyStatus.policyBlocked) {
+            const errMsg =
+              'Windows Desktop Companion is offline, and browser display-capture is blocked by the Preview permissions policy. Click "Start Companion" and "Connect Companion" to run native capture and local OCR.';
+            setScreenCaptureProgress({
+              phase: 'error',
+              providerStatus: 'Companion Offline',
+              provider: 'none',
+              message: errMsg,
+              error: policyStatus.reason,
+              updatedAt: new Date().toISOString(),
+            });
+            setErrorMessage(errMsg);
+            setJarvisSubtitle(errMsg);
+            setTaskState('FAILED');
+            onRecordExecutionLog({
+              command: 'Capture Screen OCR',
+              intent: 'companion_screen_ocr',
+              source: 'local',
+              status: 'FAILED',
+              detail: errMsg,
+              verified: false,
+            });
+            return;
+          }
+
+          setScreenCaptureProgress({
+            phase: 'awaiting_approval',
+            providerStatus: 'Companion Offline',
+            provider: 'browser',
+            message:
+              'Windows Companion is offline. Browser screen capture fallback is supported — awaiting explicit user approval.',
+            updatedAt: new Date().toISOString(),
+          });
+          setPendingConfirmation({
+            id: payload.callId || `conf_shot_${Date.now()}`,
+            toolName: 'computer_control',
+            title: 'Confirm Optional Browser Screen Capture',
+            description:
+              'Windows Companion is offline. Allow optional browser screen capture fallback for one frame?',
+            target: target || 'Browser Screen',
+            actionType: 'capture_screenshot',
+            args: { target: target || 'screen' },
+            riskLevel: 'medium',
+            callId: payload.callId,
+          });
+        })();
+        return;
+      }
+
+      // Safe read-only Windows Agent discovery
       if (
         action === 'companion_list_apps' ||
         action === 'companion_list_windows' ||
-        action === 'companion_file_duplicates' ||
-        action === 'companion_screen_ocr'
+        action === 'companion_file_duplicates'
       ) {
         const bridge = companionRef.current;
-        if (!bridge || !bridge.connected) {
-          const offlineMsg = 'Desktop Companion is offline. Connect Companion in System Status to inspect apps, windows, or Screen OCR.';
-          setErrorMessage(offlineMsg);
-          setJarvisSubtitle(offlineMsg);
-          setTaskState('FAILED');
-          void speakWithAgentVoice(offlineMsg, { updateCoreState: true });
-          return;
-        }
-        setShowRightPanel(true);
-        setActiveRightTab('pcvision');
-        setTaskState('EXECUTING');
-        void bridge
-          .sendCommand(action, { target, value, subAction: payload.subAction })
-          .then(async (res) => {
-            if (action === 'companion_screen_ocr' && res.ok && res.data) {
-              const snap: ScreenOcrSnapshot = {
-                capturedAt: new Date().toISOString(),
-                activeApp:
-                  typeof res.data.activeApp === 'string' ? res.data.activeApp : undefined,
-                windowTitle:
-                  typeof res.data.windowTitle === 'string' ? res.data.windowTitle : undefined,
-                ocrText: String(res.data.ocrText || ''),
-                imageBase64:
-                  typeof res.data.imageBase64 === 'string' ? res.data.imageBase64 : undefined,
-              };
-              setScreenOcrSnapshot(snap);
-              // Optional server AI analysis when user explicitly invoked OCR vision
-              if (!quotaStatusRef.current.limited && (snap.imageBase64 || snap.ocrText)) {
-                try {
-                  const headers = await getAuthHeadersRef.current();
-                  const vRes = await fetch('/api/pc/verify-screen', {
-                    method: 'POST',
-                    headers,
-                    body: JSON.stringify({
-                      goal: target || 'Summarize active screen context and visible UI controls.',
-                      imageBase64: snap.imageBase64,
-                      ocrText: snap.ocrText,
-                    }),
-                  });
-                  if (vRes.ok) {
-                    const vData = (await vRes.json()) as { summary?: string };
-                    if (vData.summary) {
-                      snap.verificationSummary = vData.summary;
-                      setScreenOcrSnapshot({ ...snap });
-                    }
-                  }
-                } catch {
-                  // non-fatal
-                }
-              }
-            }
-            const spoken =
-              (screenOcrSnapshot?.verificationSummary && action === 'companion_screen_ocr')
-                ? screenOcrSnapshot.verificationSummary
-                : res.message;
-            setActionNotice(res.message);
-            setJarvisSubtitle(spoken);
-            setActiveScopeLabel('PC Companion');
-            setTaskState(res.ok ? 'COMPLETED' : 'FAILED');
-            onRecordExecutionLog({
-              command: target || action,
-              intent: action,
-              source: 'companion',
-              status: res.ok ? 'COMPLETED' : 'FAILED',
-              detail: res.message,
-              verified: res.ok,
-            });
-            await speakWithAgentVoice(spoken, { updateCoreState: true });
+        void (async () => {
+          const connectedNow = bridge
+            ? bridge.connected || (await bridge.ensureConnected(2000))
+            : false;
+
+          if (!bridge || !connectedNow) {
+            const diag =
+              bridge?.getSnapshot().diagnostic ||
+              'Desktop Companion is offline. Connect Companion in System Status to inspect apps or windows.';
+            setErrorMessage(diag);
+            setJarvisSubtitle(diag);
+            setTaskState('FAILED');
+            void speakWithAgentVoice(diag, { updateCoreState: true });
+            return;
+          }
+
+          setShowRightPanel(true);
+          setActiveRightTab('pcvision');
+          setTaskState('EXECUTING');
+          const res = await bridge.sendCommand(action, {
+            target,
+            value,
+            subAction: payload.subAction,
           });
+          setActionNotice(res.message);
+          setJarvisSubtitle(res.message);
+          setActiveScopeLabel('PC Companion');
+          setTaskState(res.ok ? 'COMPLETED' : 'FAILED');
+          onRecordExecutionLog({
+            command: target || action,
+            intent: action,
+            source: 'companion',
+            status: res.ok ? 'COMPLETED' : 'FAILED',
+            detail: res.message,
+            verified: res.ok,
+          });
+          await speakWithAgentVoice(res.message, { updateCoreState: true });
+        })();
         return;
       }
 
@@ -2850,25 +3826,34 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
       }
 
       if (localCmd.type === 'studio_switch') {
-        setActiveStudio(localCmd.studio);
-        if (localCmd.subTab === 'dev' || localCmd.subTab === 'bugfix') {
-          setDevSubTab(localCmd.subTab);
-        } else if (localCmd.subTab === '3d' || localCmd.subTab === '2d' || localCmd.subTab === '1d') {
-          setCreativeSubTab(localCmd.subTab);
-        } else if (
-          localCmd.subTab === 'skills' ||
-          localCmd.subTab === 'agents' ||
-          localCmd.subTab === 'workflows'
-        ) {
-          setSkillsSubTab(localCmd.subTab);
-        } else if (localCmd.subTab === 'workspace' || localCmd.subTab === 'calls') {
-          setPersonalSubTab(localCmd.subTab);
+        const mappedSection: CommandSectionId =
+          localCmd.studio === 'core'
+            ? 'command_center'
+            : localCmd.studio === 'dev'
+            ? 'dev_studio'
+            : localCmd.studio === 'creative'
+            ? 'creative_studio'
+            : localCmd.studio === 'personal'
+            ? 'calendar'
+            : localCmd.studio === 'system'
+            ? 'pc_control'
+            : localCmd.studio === 'skills'
+            ? localCmd.subTab === 'agents'
+              ? 'agents'
+              : localCmd.subTab === 'workflows'
+              ? 'workflows'
+              : 'tools_skills'
+            : 'tools_skills';
+        setActiveCommandSection(mappedSection);
+        if (localCmd.subTab === 'public_apis') {
+          setToolsInitialSubTab('public_apis');
+        } else if (mappedSection === 'tools_skills') {
+          setToolsInitialSubTab('skills');
         }
-        setStudioNavSeq((n) => n + 1);
         const label = localCmd.subTab
           ? `${localCmd.studio.toUpperCase()} · ${localCmd.subTab.toUpperCase()}`
           : localCmd.studio.toUpperCase();
-        const msg = `Switched to ${label} Studio, Sir.`;
+        const msg = `Switched to ${label}, Sir.`;
         setActionNotice(msg);
         setJarvisSubtitle(msg);
         setTaskState('COMPLETED');
@@ -2882,6 +3867,225 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
         });
         await speakWithAgentVoice(msg, { updateCoreState: true });
         return true;
+      }
+
+      if (localCmd.type === 'app_hub_command') {
+        const findCatalog = (id?: string) =>
+          APP_INTEGRATION_CATALOG.find((c) => c.appId === id);
+        const findRecord = (id: string): AppIntegrationRecord => {
+          const existing = appIntegrationsRef.current.find((r) => r.appId === id);
+          if (existing) return existing;
+          const cat = findCatalog(id) || APP_INTEGRATION_CATALOG[0];
+          const now = new Date().toISOString();
+          return {
+            id: cat.appId,
+            appId: cat.appId,
+            userId: user?.uid || 'guest',
+            appName: cat.appName,
+            category: cat.category,
+            authMethod: cat.defaultAuthMethod,
+            status: 'disconnected',
+            platformSupport: [...cat.platformSupport],
+            permissions: { ...cat.defaultPermissions },
+            privacyMode: 'standard',
+            createdAt: now,
+            updatedAt: now,
+          };
+        };
+
+        if (localCmd.action === 'read_notifications') {
+          setActiveCommandSection('tools_skills');
+          const unread = appNotificationsRef.current.filter((n) => {
+            if (localCmd.appId && n.appId !== localCmd.appId) return false;
+            const rec = appIntegrationsRef.current.find((r) => r.appId === n.appId);
+            if (rec?.privacyMode === 'locked') return false;
+            return n.status === 'unread';
+          });
+          const summary =
+            unread.length === 0
+              ? `You have no unread ${localCmd.appName || ''} notifications, Sir.`.replace(/\s+/g, ' ')
+              : `You have ${unread.length} unread notification${unread.length === 1 ? '' : 's'}: ${unread
+                  .slice(0, 3)
+                  .map((n) => {
+                    const rec = appIntegrationsRef.current.find((r) => r.appId === n.appId);
+                    const redact = n.redacted || rec?.privacyMode === 'redacted_previews';
+                    return redact
+                      ? `${n.appName} notification from ${n.sender} (preview redacted)`
+                      : `${n.appName} from ${n.sender}: ${n.preview.slice(0, 80)}`;
+                  })
+                  .join('; ')}.`;
+          setJarvisSubtitle(summary);
+          setActionNotice(summary);
+          setTaskState('COMPLETED');
+          onRecordExecutionLog({
+            command: rawCommand,
+            intent: 'app_read_notifications',
+            source: 'app_hub',
+            status: 'COMPLETED',
+            detail: summary,
+            verified: true,
+          });
+          await speakWithAgentVoice(summary, { updateCoreState: true });
+          return true;
+        }
+
+        if (localCmd.action === 'toggle_notifications' && localCmd.appId) {
+          const cat = findCatalog(localCmd.appId);
+          const rec = findRecord(localCmd.appId);
+          await onSaveAppIntegrationRef.current({
+            ...rec,
+            permissions: {
+              ...rec.permissions,
+              canMonitorNotifications: Boolean(localCmd.enabled),
+            },
+            updatedAt: new Date().toISOString(),
+          });
+          const msg = `${localCmd.enabled ? 'Enabled' : 'Paused'} notifications for ${cat?.appName || localCmd.appId}, Sir.`;
+          setJarvisSubtitle(msg);
+          setActionNotice(msg);
+          setTaskState('COMPLETED');
+          onRecordExecutionLog({
+            command: rawCommand,
+            intent: 'app_toggle_notifications',
+            source: 'app_hub',
+            status: 'COMPLETED',
+            detail: msg,
+            verified: true,
+          });
+          await speakWithAgentVoice(msg, { updateCoreState: true });
+          return true;
+        }
+
+        if (localCmd.action === 'privacy_mode' && localCmd.appId && localCmd.privacyMode) {
+          const cat = findCatalog(localCmd.appId);
+          const rec = findRecord(localCmd.appId);
+          await onSaveAppIntegrationRef.current({
+            ...rec,
+            privacyMode: localCmd.privacyMode,
+            updatedAt: new Date().toISOString(),
+          });
+          const msg = `Set ${cat?.appName || localCmd.appId} privacy mode to ${localCmd.privacyMode.replace('_', ' ')}, Sir.`;
+          setJarvisSubtitle(msg);
+          setActionNotice(msg);
+          setTaskState('COMPLETED');
+          onRecordExecutionLog({
+            command: rawCommand,
+            intent: 'app_privacy_mode',
+            source: 'app_hub',
+            status: 'COMPLETED',
+            detail: msg,
+            verified: true,
+          });
+          await speakWithAgentVoice(msg, { updateCoreState: true });
+          return true;
+        }
+
+        if (localCmd.action === 'connect' && localCmd.appId) {
+          const cat = findCatalog(localCmd.appId);
+          if (cat?.appId === 'google_workspace') {
+            try {
+              const res = await connectGoogleWorkspaceAccount();
+              const rec = findRecord('google_workspace');
+              await onSaveAppIntegrationRef.current({
+                ...rec,
+                authMethod: 'firebase_workspace',
+                status: 'connected',
+                accountLabel: res.user.email || 'Google Workspace',
+                lastVerifiedAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+              });
+              const msg = `Connected Google Workspace (${res.user.email || 'OAuth verified'}), Sir.`;
+              setJarvisSubtitle(msg);
+              setActionNotice(msg);
+              setTaskState('COMPLETED');
+              await speakWithAgentVoice(msg, { updateCoreState: true });
+              return true;
+            } catch {
+              // Fall through to App Hub view
+            }
+          }
+          setActiveCommandSection('tools_skills');
+          const msg = `Opened the App Integration Hub so you can authorize ${cat?.appName || localCmd.appName || localCmd.appId}, Sir.`;
+          setJarvisSubtitle(msg);
+          setActionNotice(msg);
+          setTaskState('COMPLETED');
+          await speakWithAgentVoice(msg, { updateCoreState: true });
+          return true;
+        }
+
+        if (localCmd.action === 'disconnect' && localCmd.appId) {
+          const cat = findCatalog(localCmd.appId);
+          if (localCmd.appId === 'google_workspace') {
+            clearWorkspaceAccessToken();
+          } else {
+            await fetch(`/api/apps/disconnect/${encodeURIComponent(localCmd.appId)}`, {
+              method: 'POST',
+              credentials: 'include',
+            }).catch(() => {});
+          }
+          const rec = findRecord(localCmd.appId);
+          await onSaveAppIntegrationRef.current({
+            ...rec,
+            status: 'disconnected',
+            accountLabel: undefined,
+            updatedAt: new Date().toISOString(),
+          });
+          const msg = `Disconnected ${cat?.appName || localCmd.appId} and cleared session credentials, Sir.`;
+          setJarvisSubtitle(msg);
+          setActionNotice(msg);
+          setTaskState('COMPLETED');
+          onRecordExecutionLog({
+            command: rawCommand,
+            intent: 'app_disconnect',
+            source: 'app_hub',
+            status: 'COMPLETED',
+            detail: msg,
+            verified: true,
+          });
+          await speakWithAgentVoice(msg, { updateCoreState: true });
+          return true;
+        }
+
+        if (localCmd.action === 'send_message' && localCmd.appId && localCmd.recipient && localCmd.text) {
+          const cat = findCatalog(localCmd.appId);
+          const rec = findRecord(localCmd.appId);
+          if (rec.privacyMode === 'locked') {
+            const msg = `${cat?.appName || localCmd.appId} is currently locked by privacy controls, Sir.`;
+            setJarvisSubtitle(msg);
+            setTaskState('FAILED');
+            await speakWithAgentVoice(msg, { updateCoreState: true });
+            return true;
+          }
+          if (!rec.permissions.canSendMessages) {
+            setActiveCommandSection('tools_skills');
+            const msg = `Send Messages permission is disabled for ${cat?.appName || localCmd.appId}. Enable it in App Hub first, Sir.`;
+            setJarvisSubtitle(msg);
+            setActionNotice(msg);
+            setTaskState('FAILED');
+            await speakWithAgentVoice(msg, { updateCoreState: true });
+            return true;
+          }
+          setPendingConfirmation({
+            id: `app_send_${Date.now()}`,
+            toolName: `app_hub:${localCmd.appId}`,
+            title: `Confirm ${cat?.appName || localCmd.appName} Message`,
+            description: `Send message via ${cat?.appName || localCmd.appName} to "${localCmd.recipient}": "${localCmd.text.slice(0, 140)}"`,
+            target: `${cat?.appName || localCmd.appName}: ${localCmd.recipient}`,
+            actionType: 'app_send_message',
+            args: {
+              appId: localCmd.appId,
+              appName: cat?.appName || localCmd.appName,
+              recipient: localCmd.recipient,
+              text: localCmd.text,
+            },
+            riskLevel: 'high',
+          });
+          const msg = `Confirmation card is ready to send your ${cat?.appName || localCmd.appName} message to ${localCmd.recipient}, Sir.`;
+          setJarvisSubtitle(msg);
+          setTaskState('SCHEDULED');
+          await speakWithAgentVoice(msg, { updateCoreState: true });
+          return true;
+        }
       }
 
       if (localCmd.type === 'outgoing_call') {
@@ -2911,9 +4115,7 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
           await speakWithAgentVoice(msg, { updateCoreState: true });
           return true;
         }
-        setActiveStudio('personal');
-        setPersonalSubTab('calls');
-        setStudioNavSeq((n) => n + 1);
+        setActiveCommandSection('calendar');
         const msg =
           matches.length > 1
             ? `Found ${matches.length} contacts matching "${localCmd.contactQuery}". Please pick the right contact in the Calling Hub.`
@@ -2982,9 +4184,7 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
       if (localCmd.type === 'skill_command') {
         const enabledSkills = skillsRef.current.filter((s) => s.enabled);
         if (localCmd.action === 'list') {
-          setActiveStudio('skills');
-          setSkillsSubTab('skills');
-          setStudioNavSeq((n) => n + 1);
+          setActiveCommandSection('tools_skills');
           const msg =
             enabledSkills.length === 0
               ? 'You have no enabled skills yet. Opened the Skills Library so you can create or install skills.'
@@ -3003,9 +4203,7 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
             s.name.toLowerCase().includes(q) ||
             s.triggerPattern.toLowerCase().includes(q)
         );
-        setActiveStudio('skills');
-        setSkillsSubTab(match ? 'agents' : 'skills');
-        setStudioNavSeq((n) => n + 1);
+        setActiveCommandSection(match ? 'agents' : 'tools_skills');
         const msg = match
           ? `Triggered skill "${match.name}" (v${match.activeVersion}), Sir. Instructions loaded in Skills & Agents.`
           : `No active skill matched "${localCmd.query}". Opened Skills Library.`;
@@ -3165,6 +4363,7 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
               personaPrompt: configRef.current.systemInstruction,
               enabledTools: configRef.current.enabledTools,
               aiMode: configRef.current.aiMode,
+              operatingModeId: activeModeId,
               memoryEnabled: configRef.current.memoryEnabled,
               preferredLanguage:
                 configRef.current.preferredLanguage || configRef.current.voiceLanguage,
@@ -3175,6 +4374,10 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
 
         const data = (await res.json()) as {
           reply?: string;
+          providerId?: string;
+          model?: string;
+          fallbackUsed?: boolean;
+          fallbackReason?: string;
           updatedState?: AssistantState;
           trace?: Array<{ toolName: string }>;
           launchTarget?: LaunchTarget;
@@ -3185,6 +4388,16 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
             value?: string;
             requiresConfirmation?: boolean;
             callId?: string;
+          }>;
+          publicApiConfirmations?: Array<{
+            apiId: string;
+            apiName: string;
+            category: string;
+            authType: string;
+            method: string;
+            path: string;
+            queryParams: Record<string, string>;
+            reason: string;
           }>;
           memoriesUsed?: string[];
           schedules?: ScheduledItem[];
@@ -3234,6 +4447,19 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
             handleComputerActionSignal(act);
           }
         }
+        if (Array.isArray(data.publicApiConfirmations) && data.publicApiConfirmations.length > 0) {
+          const conf = data.publicApiConfirmations[0];
+          setPendingConfirmation({
+            id: `pubapi_${conf.apiId}_${Date.now()}`,
+            toolName: 'execute_public_api',
+            title: `Approve Public API Call: ${conf.apiName}`,
+            description: `${conf.method} ${conf.path} (${conf.category} · ${conf.authType}). ${conf.reason}`,
+            target: conf.apiName,
+            actionType: 'public_api_execute',
+            args: conf,
+            riskLevel: conf.method !== 'GET' ? 'high' : 'medium',
+          });
+        }
         if (
           configRef.current.spokenToolUpdates &&
           Array.isArray(data.trace) &&
@@ -3241,6 +4467,22 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
         ) {
           const toolNames = data.trace.map((t) => t.toolName).join(', ');
           setActionNotice(`Executed: ${toolNames}`);
+        } else if (data.fallbackUsed || (data.providerId && data.providerId !== 'gemini')) {
+          setActionNotice(
+            `Provider: ${data.providerId || 'routed'}${data.model ? ` (${data.model})` : ''}${
+              data.fallbackUsed ? ' · Failover Active' : ''
+            }`
+          );
+          onRecordExecutionLog({
+            command: cleaned,
+            intent: data.fallbackUsed ? 'ai_failover' : 'ai_routed_chat',
+            source: 'brain',
+            status: 'COMPLETED',
+            detail:
+              data.fallbackReason ||
+              `Routed to ${data.providerId || 'provider'} (${data.model || 'default'})`,
+            verified: true,
+          });
         }
         setTaskState('COMPLETED');
         setToolProgressText(null);
@@ -3285,6 +4527,7 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
       }
     },
     [
+      activeModeId,
       dispatchLaunchTarget,
       handleComputerActionSignal,
       messages,
@@ -3660,6 +4903,16 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
             value?: string;
             requiresConfirmation?: boolean;
             callId?: string;
+            confirmation?: {
+              apiId: string;
+              apiName: string;
+              category: string;
+              authType: string;
+              method: string;
+              path: string;
+              queryParams: Record<string, string>;
+              reason: string;
+            };
             fallbackRecommended?: boolean;
             quotaLimited?: boolean;
             retryAfterSeconds?: number;
@@ -3721,6 +4974,22 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
               value: payload.value,
               requiresConfirmation: payload.requiresConfirmation,
               callId: payload.callId,
+            });
+            return;
+          }
+
+          if (payload.type === 'public_api_confirmation' && payload.confirmation) {
+            const conf = payload.confirmation;
+            turnLaunchDispatchedRef.current = true;
+            setPendingConfirmation({
+              id: `pubapi_live_${conf.apiId}_${Date.now()}`,
+              toolName: 'execute_public_api',
+              title: `Approve Public API Call: ${conf.apiName}`,
+              description: `${conf.method} ${conf.path} (${conf.category} · ${conf.authType}). ${conf.reason}`,
+              target: conf.apiName,
+              actionType: 'public_api_execute',
+              args: conf,
+              riskLevel: conf.method !== 'GET' ? 'high' : 'medium',
             });
             return;
           }
@@ -4295,6 +5564,80 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  const handleStartCompanion = () => {
+    setActiveCommandSection('pc_control');
+    setActiveRightTab('pcvision');
+    setActionNotice(
+      'Run start-companion.bat (or "node jarvis-companion.mjs" + "python jarvis_windows_agent.py") on your Windows PC, then click Connect Companion.'
+    );
+  };
+
+  const handleRefreshOcrTargets = useCallback(() => {
+    const bridge = companionRef.current;
+    if (!bridge?.connected) return;
+    void bridge.listMonitors().then((res) => {
+      const raw = res.data?.monitors;
+      if (res.ok && Array.isArray(raw)) {
+        setAvailableMonitors(raw as MonitorDisplayInfo[]);
+      }
+    });
+    void bridge.sendCommand('companion_list_windows', {}).then((res) => {
+      const wins = res.data?.windows;
+      if (res.ok && Array.isArray(wins)) {
+        setOpenWindows(
+          wins
+            .filter((w): w is { title: string; hwnd?: number } => Boolean(w && typeof (w as { title?: unknown }).title === 'string'))
+            .slice(0, 40)
+        );
+      }
+    });
+  }, []);
+
+  const handleCancelScreenOcr = useCallback(() => {
+    const bridge = companionRef.current;
+    const reqId = screenCaptureProgress?.requestId;
+    if (bridge?.connected) {
+      void bridge.cancelScreenOcr(reqId);
+    }
+    setPendingConfirmation((prev) =>
+      prev && (prev.actionType === 'companion_screen_ocr' || prev.actionType === 'capture_screenshot')
+        ? null
+        : prev
+    );
+    setScreenCaptureProgress({
+      phase: 'error',
+      providerStatus: 'Failed',
+      provider: bridge?.connected ? 'companion' : 'none',
+      requestId: reqId,
+      message: 'Screen capture & OCR cancelled by operator.',
+      error: 'Cancelled',
+      updatedAt: new Date().toISOString(),
+    });
+    setTaskState('FAILED');
+  }, [screenCaptureProgress?.requestId]);
+
+  const handleConnectCompanion = useCallback(() => {
+    const bridge = companionRef.current;
+    if (!bridge) return;
+    bridge.enableAutoConnect(true);
+    void bridge
+      .connect(config.companionUrl || 'ws://127.0.0.1:4849', config.companionPairingToken, {
+        manual: true,
+      })
+      .then((ok) => {
+        if (!ok) {
+          setErrorMessage(
+            bridge.getSnapshot().diagnostic ||
+              'Desktop Companion did not respond on local port 4849. Start jarvis-companion.mjs on your PC first.'
+          );
+        } else {
+          setErrorMessage(null);
+          setActionNotice('Desktop Companion authenticated and paired.');
+          handleRefreshOcrTargets();
+        }
+      });
+  }, [config.companionPairingToken, config.companionUrl, handleRefreshOcrTargets]);
+
   const handleToggleDesktopAwareness = useCallback(
     (enabled: boolean) => {
       onUpdateConfig((prev) => ({
@@ -4459,922 +5802,374 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
     activeApprovedMemoryKeys.has(k)
   );
 
-  const panelsVisible = !cinematicMode && (showLeftPanel || showRightPanel);
-  const activeSchedulesCount = schedules.filter(
-    (s) => s.status === 'scheduled' || s.status === 'snoozed'
-  ).length;
-  const activeMonitorsCount = monitorTopics.filter((m) => m.status === 'active').length;
+  const openTasksCount = state.tasks.filter((t) => !t.completed).length;
+  const unreadAppNotifsCount = appNotifications.filter((n) => n.status === 'unread').length;
+
+  const coreStageSlot = (
+    <div className="flex flex-col items-center text-center w-full">
+      <Jarvis3DCore
+        coreState={effectiveCoreState}
+        inputAnalyser={inputAnalyserRef.current}
+        outputAnalyser={outputAnalyserRef.current || fallbackAnalyserRef.current}
+        standbyAnalyser={standbyAnalyserRef.current}
+        isMuted={isMuted}
+        visualQuality={config.visualQuality || 'balanced'}
+        avatarMode={avatarMode}
+        timerProgress={activeTimerProgress}
+        onCoreClick={() => {
+          if (isFallbackRecording) {
+            handleFinishFallbackRecording();
+          } else if (!isLiveConnected) {
+            handleWakeNow();
+          } else {
+            setIsMuted((prev) => !prev);
+          }
+        }}
+      />
+
+      <h1 className="mt-2 text-xl sm:text-2xl font-hud font-bold tracking-[0.24em] text-cyan-50">
+        AUGUST
+      </h1>
+      <p className="mt-0.5 text-[11px] font-mono uppercase tracking-[0.2em] text-cyan-300/85">
+        J.A.R.V.I.S. AI CORE · {statusTextMap[effectiveCoreState]}
+      </p>
+      {(userSubtitle || jarvisSubtitle) && (
+        <p className="mt-2 text-xs text-slate-200 max-w-md line-clamp-2 px-2">
+          {jarvisSubtitle || userSubtitle}
+        </p>
+      )}
+    </div>
+  );
+
+  const hasContextualHuds = Boolean(
+    errorMessage ||
+      actionNotice ||
+      latestAlert ||
+      toolProgressText ||
+      weatherCard ||
+      newsCard ||
+      showMapsCard ||
+      (incomingCall && incomingCall.status === 'ringing') ||
+      ringingAlarm ||
+      focusedTimer ||
+      (browserSnapshot.status !== 'idle' &&
+        (showBrowserHud ||
+          browserSnapshot.active ||
+          browserSnapshot.results.length > 0 ||
+          browserSnapshot.status === 'awaiting_confirmation')) ||
+      queuedAlerts.length > 0 ||
+      launchTarget ||
+      pendingProposals.length > 0 ||
+      pendingConfirmation ||
+      screenshotPreview
+  );
 
   return (
     <div
       ref={stageRootRef}
       className={`relative rounded-2xl overflow-hidden bg-[#04070d] text-slate-100 border border-cyan-500/20 shadow-[0_24px_80px_-20px_rgba(6,182,212,0.18)] ${
-        isFullscreen ? 'min-h-screen rounded-none border-0' : 'min-h-[760px]'
-      } flex flex-col`}
+        isFullscreen ? 'min-h-screen rounded-none border-0' : 'min-h-[820px]'
+      } flex`}
     >
-      {/* Ambient cinematic backdrop lighting */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_36%,rgba(6,182,212,0.13),rgba(15,23,42,0.35)_45%,rgba(4,7,13,0.98)_82%)]"
+      {/* Left Navigation Sidebar */}
+      <CommandSidebar
+        activeSection={activeCommandSection}
+        onSelectSection={setActiveCommandSection}
+        badges={{
+          tasks: openTasksCount,
+          conversations: messages.length,
+          tools: skills.length + appIntegrations.length,
+        }}
+        coreState={effectiveCoreState}
+        isLiveConnected={isLiveConnected}
+        isMuted={isMuted}
+        focusMode={Boolean(state.environment.focusMode)}
+        onToggleFocusMode={() =>
+          onUpdateEnvironment({ focusMode: !state.environment.focusMode })
+        }
+        onTapVoiceOrb={() => {
+          if (isFallbackRecording) {
+            handleFinishFallbackRecording();
+          } else if (isLiveConnected) {
+            setIsMuted((prev) => !prev);
+          } else if (needsUserGesture) {
+            handleEnableAutoVoice();
+          } else {
+            handleWakeNow();
+          }
+        }}
+        mobileOpen={mobileSidebarOpen}
+        onCloseMobile={() => setMobileSidebarOpen(false)}
       />
 
-      {/* Compact Top HUD Strip */}
-      <div className="relative z-20 px-4 sm:px-6 py-3 border-b border-cyan-500/15 bg-[#060c18]/92 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300">
-          <span className="font-hud font-semibold text-cyan-300 tracking-wider">
-            {statusTextMap[effectiveCoreState]}
-          </span>
-          <span aria-hidden="true" className="text-slate-600">
-            ·
-          </span>
-          <span className="font-mono text-slate-200">Task: {taskState}</span>
-          <span aria-hidden="true" className="text-slate-600">
-            ·
-          </span>
-          <span className="font-mono text-slate-300">{config.aiMode} Mode</span>
-          <span aria-hidden="true" className="text-slate-600">
-            ·
-          </span>
-          <span className="inline-flex items-center gap-1.5 text-slate-300">
-            {micPrivacyStatus === 'OFF' || micPrivacyStatus === 'MUTED' ? (
-              <MicOff className="w-3.5 h-3.5 text-slate-400" />
-            ) : (
-              <Mic className="w-3.5 h-3.5 text-cyan-400" />
-            )}
-            <span className="font-mono tabular-nums">Mic: {micPrivacyStatus}</span>
-          </span>
-          <span className="inline-flex items-center gap-1 font-mono text-slate-300">
-            <Laptop className="w-3.5 h-3.5 text-cyan-400" />
-            <span>
-              PC:{' '}
-              {telemetry.companionConnected
-                ? telemetry.pythonAgentConnected
-                  ? 'Node+Py'
-                  : 'Node'
-                : 'Offline'}
-            </span>
-          </span>
-          {haConnected && (
-            <>
-              <span aria-hidden="true" className="text-slate-600">
-                ·
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setCinematicMode(false);
-                  setShowLeftPanel(true);
-                  setActiveLeftTab('smarthome');
-                }}
-                className="inline-flex items-center gap-1 font-mono text-emerald-300 hover:text-emerald-200"
-              >
-                <Home className="w-3 h-3" />
-                <span>HA ({haEntities.length})</span>
-              </button>
-            </>
-          )}
-          {config.desktopAwarenessEnabled && (
-            <>
-              <span aria-hidden="true" className="text-slate-600">
-                ·
-              </span>
-              <span className="font-mono text-cyan-300">
-                Context: {desktopContext.activity.toUpperCase()}
-              </span>
-            </>
-          )}
-          {quotaStatus.limited && quotaStatus.retryAfterSeconds > 0 && (
-            <>
-              <span aria-hidden="true" className="text-slate-600">
-                ·
-              </span>
-              <span className="font-mono tabular-nums text-amber-300">
-                Gemini Cooldown: {quotaStatus.retryAfterSeconds}s (Local Voice Ready)
-              </span>
-            </>
-          )}
-          {isLiveConnected && coreState !== 'waking' && (
-            <>
-              <span aria-hidden="true" className="text-slate-600">
-                ·
-              </span>
-              <span className="font-mono tabular-nums text-cyan-300">
-                {formatElapsed(elapsedSeconds)}
-              </span>
-            </>
-          )}
-        </div>
+      {/* Right Main Command Deck */}
+      <div className="flex-1 min-w-0 flex flex-col bg-[radial-gradient(circle_at_50%_18%,rgba(14,165,233,0.1),rgba(4,7,13,0.98)_75%)]">
+        <CommandTopBar
+          user={user}
+          authLoading={authLoading}
+          onSignIn={onSignIn}
+          onSignOut={onSignOut}
+          companionState={telemetry.companionState}
+          companionConnected={telemetry.companionConnected}
+          quotaStatus={quotaStatus}
+          activeAlertsCount={unreadAppNotifsCount + pendingProposals.length}
+          activeModeId={activeModeId}
+          isFullscreen={isFullscreen}
+          showLegacySidePanels={showLegacySidePanels}
+          onToggleFullscreen={() => void handleToggleFullscreen()}
+          onToggleLegacySidePanels={() => setShowLegacySidePanels((prev) => !prev)}
+          onOpenSearch={() => setCommandSearchOpen(true)}
+          onOpenMobileNav={() => setMobileSidebarOpen(true)}
+          onSelectSection={setActiveCommandSection}
+        />
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setShowMapsCard((prev) => !prev);
-            }}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
-              showMapsCard
-                ? 'bg-sky-500/20 border-sky-400/40 text-sky-200'
-                : 'border-slate-800 bg-slate-900/90 text-slate-300 hover:text-white'
-            }`}
-          >
-            <Compass className="w-3.5 h-3.5 text-sky-400" />
-            <span>Maps</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setCinematicMode(false);
-              setShowLeftPanel(true);
-              setActiveLeftTab('knowledge');
-            }}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium rounded-lg border border-slate-800 bg-slate-900/90 text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0"
-          >
-            <BookOpen className="w-3.5 h-3.5 text-sky-400" />
-            <span>Knowledge ({knowledgeDocs.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setCinematicMode(false);
-              setShowRightPanel(true);
-              setActiveRightTab('pcvision');
-            }}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium rounded-lg border border-slate-800 bg-slate-900/90 text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0"
-          >
-            <Eye className="w-3.5 h-3.5 text-cyan-400" />
-            <span>PC &amp; Vision</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              const order: Array<'low' | 'balanced' | 'high'> = ['low', 'balanced', 'high'];
-              const current = config.visualQuality || 'balanced';
-              const next = order[(order.indexOf(current) + 1) % order.length];
-              onUpdateConfig((prev) => ({ ...prev, visualQuality: next }));
-            }}
-            title="Cycle 3D WebGL core rendering quality"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-mono rounded-lg border border-cyan-500/25 bg-cyan-950/45 text-cyan-200 hover:bg-cyan-900/50 transition-colors whitespace-nowrap shrink-0"
-          >
-            <span>3D: {(config.visualQuality || 'balanced').toUpperCase()}</span>
-          </button>
-
-          {!cinematicMode && (
-            <>
-              <button
-                type="button"
-                onClick={() => setShowLeftPanel((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
-                  showLeftPanel
-                    ? 'bg-cyan-500/15 border-cyan-400/35 text-cyan-200'
-                    : 'bg-slate-900/90 border-slate-800 text-slate-300 hover:text-white'
-                }`}
-              >
-                <PanelLeft className="w-3.5 h-3.5" />
-                <span>Workspace</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowRightPanel((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
-                  showRightPanel
-                    ? 'bg-cyan-500/15 border-cyan-400/35 text-cyan-200'
-                    : 'bg-slate-900/90 border-slate-800 text-slate-300 hover:text-white'
-                }`}
-              >
-                <PanelRight className="w-3.5 h-3.5" />
-                <span>System</span>
-              </button>
-            </>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setCinematicMode((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-800 bg-slate-900/90 text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400"
-          >
-            <EyeOff className="w-3.5 h-3.5" />
-            <span>{cinematicMode ? 'Show Panels' : 'Hide Panels'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void handleToggleFullscreen()}
-            aria-label={isFullscreen ? 'Exit fullscreen mode' : 'Enter fullscreen mode'}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-800 bg-slate-900/90 text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400"
-          >
-            {isFullscreen ? (
-              <>
-                <Minimize2 className="w-3.5 h-3.5" />
-                <span>Exit Fullscreen</span>
-              </>
-            ) : (
-              <>
-                <Maximize2 className="w-3.5 h-3.5" />
-                <span>Fullscreen</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-
-      {/* Obsidian Studio Rail — Grouped Modules + Orb / Character Toggle */}
-      <div className="relative z-20 px-4 sm:px-6 py-2 border-b border-slate-800/80 bg-[#050914]/95 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              { id: 'core', label: 'Core & Awareness', Icon: Sparkles },
-              { id: 'dev', label: 'Dev & Bugs', Icon: Code2 },
-              { id: 'creative', label: '3D / 2D / 1D', Icon: Box },
-              { id: 'skills', label: 'Skills & Agents', Icon: Bot },
-              { id: 'personal', label: 'Personal & Calls', Icon: Mail },
-              { id: 'system', label: 'System & Audit', Icon: ShieldCheck },
-            ] as const
-          ).map(({ id, label, Icon }) => {
-            const active = activeStudio === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setActiveStudio(id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'bg-sky-500/15 border-sky-400/50 text-sky-200'
-                    : 'bg-slate-900/80 border-slate-800 text-slate-400 hover:text-slate-100 hover:border-slate-700'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="inline-flex items-center rounded-lg border border-slate-800 bg-slate-900/90 p-0.5 text-[11px] font-mono">
-          <button
-            type="button"
-            onClick={() => setAvatarMode('orb')}
-            className={`px-2.5 py-1 rounded-md transition-colors ${
-              avatarMode === 'orb'
-                ? 'bg-sky-500/20 text-sky-200'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Plasma Orb
-          </button>
-          <button
-            type="button"
-            onClick={() => setAvatarMode('character')}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md transition-colors ${
-              avatarMode === 'character'
-                ? 'bg-sky-500/20 text-sky-200'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <UserRound className="w-3 h-3" />
-            <span>3D Character</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Main HUD Stage + Collapsible Left & Right Panels (Kept mounted so Live voice never drops) */}
-      <div
-        className={`relative z-10 flex-1 p-4 sm:p-6 ${
-          activeStudio === 'core'
-            ? 'flex flex-col lg:flex-row items-stretch justify-center gap-5'
-            : 'hidden'
-        }`}
-      >
-        {!cinematicMode && showLeftPanel && (
-          <JarvisSidePanels
-            side="left"
-            activeLeftTab={activeLeftTab}
-            activeRightTab={activeRightTab}
-            onSelectLeftTab={setActiveLeftTab}
-            onSelectRightTab={setActiveRightTab}
-            onClosePanel={() => setShowLeftPanel(false)}
-            user={user}
-            authLoading={authLoading}
-            cloudError={cloudError}
-            onSignIn={onSignIn}
-            onSignOut={onSignOut}
-            state={state}
-            config={config}
-            onUpdateConfig={onUpdateConfig}
-            onOpenBackupModal={() => setIsBackupModalOpen(true)}
-            onAddTask={onAddTask}
-            onToggleTask={onToggleTask}
-            onDeleteTask={onDeleteTask}
-            schedules={schedules}
-            executionLogs={executionLogs}
-            quotaStatus={quotaStatus}
-            notificationPermission={notificationPermission}
-            onRequestNotificationPermission={onRequestNotificationPermission}
-            onCreateSchedule={onCreateSchedule}
-            onUpdateSchedule={onUpdateSchedule}
-            onDeleteSchedule={onDeleteSchedule}
-            onClearExecutionLogs={onClearExecutionLogs}
-            monitorTopics={monitorTopics}
-            monitorUpdates={monitorUpdates}
-            onCreateMonitor={onCreateMonitor}
-            onUpdateMonitor={onUpdateMonitor}
-            onDeleteMonitor={onDeleteMonitor}
-            onCheckMonitorNow={onCheckMonitorNow}
-            onPauseAllMonitors={onPauseAllMonitors}
-            onResumeAllMonitors={onResumeAllMonitors}
-            desktopContext={desktopContext}
-            onToggleDesktopAwareness={handleToggleDesktopAwareness}
-            onTriggerLocalIncomingCall={(callerName) =>
-              onTriggerLocalIncomingCall(callerName)
-            }
-            pendingProposals={pendingProposals}
-            lastMemoriesUsed={lastMemoriesUsed}
-            onApproveProposal={(id) => {
-              const prop = pendingProposals.find((p) => p.id === id);
-              if (!prop) return;
-              onAddOrUpdateMemory({
-                key: prop.key,
-                value: prop.value,
-                category: prop.category,
-              });
-              setPendingProposals((prev) => prev.filter((p) => p.id !== id));
-              setActionNotice(`Saved memory "${prop.key}" to your Personal Memory Vault.`);
-            }}
-            onDismissProposal={(id) =>
-              setPendingProposals((prev) => prev.filter((p) => p.id !== id))
-            }
-            onAddOrUpdateMemory={onAddOrUpdateMemory}
-            onDeleteMemory={onDeleteMemory}
-            onRequestClearAllMemories={() =>
-              setPendingConfirmation({
-                id: `clear_mem_${Date.now()}`,
-                toolName: 'memory_vault',
-                title: 'Confirm Clear All Memories',
-                description: `Permanently delete all ${state.memory.length} saved memories from your vault?`,
-                target: 'All Personal Memories',
-                actionType: 'clear_all_memories',
-                args: {},
-                riskLevel: 'high',
-              })
-            }
-            onRerunHistoryQuery={(q) =>
-              void startVoiceSession(q, !config.continuousMode)
-            }
-            onDeleteHistoryItem={onDeleteHistoryItem}
-            onUpdateEnvironment={onUpdateEnvironment}
-            telemetry={telemetry}
-            micPrivacyStatus={micPrivacyStatus}
-            voiceStatusDetail={voiceStatusDetail}
-            isLiveConnected={isLiveConnected}
-            onTestAgentVoice={handleTestAgentVoice}
-            isTestingVoice={isTestingVoice}
-            selectedFolderName={selectedFolderName}
-            folderEntries={folderEntries}
-            onRequestScreenshot={() =>
-              handleComputerActionSignal({ action: 'capture_screenshot' })
-            }
-            onOpenLocalFile={() =>
-              handleComputerActionSignal({ action: 'open_local_file' })
-            }
-            onSelectLocalFolder={() => {
-              void pickDirectoryHandle()
-                .then(async (handle) => {
-                  dirHandleRef.current = handle;
-                  setSelectedFolderName(handle.name);
-                  const entries = await listAndSearchDirectory(handle);
-                  setFolderEntries(entries);
-                })
-                .catch((err) =>
-                  setErrorMessage(
-                    err instanceof Error ? err.message : 'Folder access denied.'
-                  )
-                );
-            }}
-            onRequestCreateFolder={(folderName) =>
-              handleComputerActionSignal({
-                action: 'create_local_folder',
-                target: folderName,
-              })
-            }
-            onConnectCompanion={() => {
-              void companionRef.current
-                ?.connect(
-                  config.companionUrl || 'ws://127.0.0.1:4849',
-                  config.companionPairingToken
-                )
-                .then((ok) => {
-                  if (!ok) {
-                    setErrorMessage(
-                      'Desktop Companion did not respond on local port 4849. Start jarvis-companion.mjs on your PC first.'
-                    );
-                  } else {
-                    setActionNotice('Desktop Companion connected.');
-                  }
-                });
-            }}
-            onDisconnectCompanion={() => companionRef.current?.disconnect()}
-            onDownloadCompanionScript={handleDownloadCompanion}
-            knowledgeDocs={knowledgeDocs}
-            knowledgeChunks={knowledgeChunks}
-            knowledgeUploading={knowledgeUploading}
-            knowledgeError={knowledgeError}
-            onUploadKnowledgeFile={onUploadKnowledgeFile}
-            onToggleKnowledgeDoc={onToggleKnowledgeDoc}
-            onDeleteKnowledgeDoc={onDeleteKnowledgeDoc}
-            integrations={integrations}
-            haConnected={haConnected}
-            haBaseUrl={haBaseUrl}
-            haEntities={haEntities}
-            haBusy={haBusy}
-            haError={haError}
-            onConnectHomeAssistant={onConnectHomeAssistant}
-            onRefreshHomeAssistant={onRefreshHomeAssistant}
-            onDisconnectHomeAssistant={onDisconnectHomeAssistant}
-            onToggleHomeAssistantEntity={onToggleHomeAssistantEntity}
-            pcHardwareTelemetry={pcHardwareTelemetry}
-            screenOcrSnapshot={screenOcrSnapshot}
-            agenticSteps={agenticSteps}
-            onCaptureScreenOcr={() =>
-              handleComputerActionSignal({ action: 'companion_screen_ocr' })
-            }
-            onRunQuickPcAction={(cmd) => void executeFallbackVoiceCommand(cmd)}
-          />
-        )}
-
-        {/* Center Voice-First AI Core Stage */}
-        <div
-          className={`flex-1 flex flex-col items-center justify-between py-2 sm:py-4 ${
-            panelsVisible ? 'max-w-2xl mx-auto' : 'max-w-3xl mx-auto'
-          }`}
-        >
-          {/* Dominant 3D Spatial AI Entity & Brand Lockup */}
-          <div className="flex flex-col items-center text-center">
-            <Jarvis3DCore
-              coreState={effectiveCoreState}
-              inputAnalyser={inputAnalyserRef.current}
-              outputAnalyser={outputAnalyserRef.current || fallbackAnalyserRef.current}
-              standbyAnalyser={standbyAnalyserRef.current}
-              isMuted={isMuted}
-              visualQuality={config.visualQuality || 'balanced'}
-              avatarMode={avatarMode}
-              timerProgress={activeTimerProgress}
-              onCoreClick={() => {
-                if (isFallbackRecording) {
-                  handleFinishFallbackRecording();
-                } else if (!isLiveConnected) {
-                  handleWakeNow();
-                } else {
-                  setIsMuted((prev) => !prev);
-                }
-              }}
-            />
-
-            <h1 className="mt-3 text-2xl sm:text-3xl font-hud font-bold tracking-[0.22em] text-white">
-              J.A.R.V.I.S.
-            </h1>
-            <p className="mt-1 text-xs sm:text-sm text-cyan-300/85 tracking-wide">
-              Autonomous Personal AI Entity · August
-            </p>
-            <div className="mt-1.5 text-xs font-mono text-slate-400">
-              <span className="text-cyan-300">{statusTextMap[effectiveCoreState]}</span>
-              <span aria-hidden="true"> · </span>
-              <span>{telemetry.activeWakeEngineLabel}</span>
-            </div>
-          </div>
-
-          {/* Live Spoken Subtitles & Context-Only Adaptive Floating HUDs */}
-          <div className="w-full max-w-2xl my-4 flex flex-col items-center gap-3">
-            <div
-              aria-live="polite"
-              className="w-full min-h-[76px] flex flex-col items-center justify-center text-center space-y-2 px-3"
-            >
-              {errorMessage ? (
-                <div className="max-w-xl px-4 py-2.5 rounded-xl bg-rose-950/90 border border-rose-500/45 text-xs sm:text-sm text-rose-200 flex items-center gap-2">
-                  <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
-                  <span>{errorMessage}</span>
-                  <button
-                    type="button"
-                    onClick={() => setErrorMessage(null)}
-                    aria-label="Dismiss error"
-                    className="ml-1 text-rose-300 hover:text-white"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ) : actionNotice ? (
-                <div className="max-w-xl px-4 py-2 rounded-xl bg-cyan-950/90 border border-cyan-500/35 text-xs text-cyan-200 flex items-center gap-2">
-                  <span>{actionNotice}</span>
-                  <button
-                    type="button"
-                    onClick={() => setActionNotice(null)}
-                    aria-label="Dismiss notice"
-                    className="text-cyan-300 hover:text-white"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ) : null}
-
-              {latestAlert && (
-                <div className="max-w-xl px-4 py-2.5 rounded-xl bg-cyan-950/92 border border-cyan-400/50 text-xs sm:text-sm text-cyan-100 flex items-center gap-2.5">
-                  <Volume2 className="w-4 h-4 text-cyan-300 shrink-0" />
-                  <span className="font-medium">{latestAlert.title}</span>
-                  {onDismissAlert && (
+        <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3.5">
+          {/* Floating Contextual HUD Strip (Notices, Approvals, Timers, Alarms, Maps, Weather, Calls) */}
+          {hasContextualHuds && (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                {errorMessage && (
+                  <div className="max-w-xl px-3.5 py-2 rounded-xl bg-rose-950/90 border border-rose-500/45 text-xs text-rose-200 flex items-center gap-2">
+                    <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
+                    <span>{errorMessage}</span>
                     <button
                       type="button"
-                      onClick={onDismissAlert}
-                      aria-label="Dismiss alert"
-                      className="ml-1 text-cyan-300 hover:text-white"
+                      onClick={() => setErrorMessage(null)}
+                      aria-label="Dismiss error"
+                      className="text-rose-300 hover:text-white"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
-                  )}
-                </div>
-              )}
-
-              {toolProgressText && (
-                <div className="max-w-xl px-3.5 py-1.5 rounded-lg bg-slate-900/95 border border-cyan-500/30 text-xs font-mono text-cyan-200">
-                  {toolProgressText}
-                </div>
-              )}
-
-              {!userSubtitle && !jarvisSubtitle ? (
-                <p className="text-sm text-slate-400">
-                  {needsUserGesture
-                    ? 'Click Enable Auto-Voice once to arm "Hey August" hands-free standby.'
-                    : coreState === 'standby'
-                    ? 'Say "Hey August" or "August, open YouTube" to command hands-free.'
-                    : isLiveConnected
-                    ? isFallbackRecording
-                      ? 'Speak your command now, then click Send Voice Command.'
-                      : 'Speak naturally. Live spoken subtitles appear here.'
-                    : 'Tap to Talk or click Wake Now to give a voice command.'}
-                </p>
-              ) : (
-                <>
-                  {userSubtitle && (
-                    <p className="text-sm text-slate-300 leading-relaxed max-w-xl">
-                      <span className="text-cyan-300 font-medium">You:</span>{' '}
-                      {userSubtitle}
-                    </p>
-                  )}
-                  {jarvisSubtitle && (
-                    <div className="space-y-2 max-w-2xl">
-                      {activeScopeLabel && (
-                        <div className="inline-flex items-center gap-1.5 rounded border border-cyan-500/30 bg-cyan-950/50 px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider text-cyan-300">
-                          <Shield className="w-3 h-3" />
-                          <span>{activeScopeLabel}</span>
-                        </div>
-                      )}
-                      <p className="text-base sm:text-xl font-medium text-white leading-relaxed">
-                        {jarvisSubtitle}
-                      </p>
-                      {activeCitations.length > 0 && (
-                        <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
-                          {activeCitations.map((cit, i) => (
-                            <span
-                              key={`${cit.docName}_${cit.sectionLabel}_${i}`}
-                              title={cit.excerpt}
-                              className="inline-flex items-center gap-1 rounded border border-sky-500/35 bg-sky-950/60 px-2 py-0.5 text-[11px] font-mono text-sky-200"
-                            >
-                              <BookOpen className="w-3 h-3 text-sky-400" />
-                              <span>
-                                [{cit.docName} · {cit.sectionLabel}]
-                              </span>
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  {visibleMemoriesUsed.length > 0 && config.memoryEnabled && (
-                    <div className="text-[11px] text-cyan-300/75 font-mono">
-                      Memories referenced: {visibleMemoriesUsed.slice(0, 4).join(' · ')}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-
-            {/* Context-Only HUD 0A: Weather & Verified News Briefing */}
-            {(weatherCard || newsCard) && (
-              <div className="w-full max-w-xl relative">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setWeatherCard(null);
-                    setNewsCard(null);
-                  }}
-                  aria-label="Dismiss weather and news briefing"
-                  className="absolute right-2.5 top-2.5 z-10 p-1 rounded bg-slate-900/90 text-slate-400 hover:text-white border border-slate-700"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-                <WeatherNewsBriefingCard weather={weatherCard} news={newsCard} />
-              </div>
-            )}
-
-            {/* Context-Only HUD 0B: Interactive Google Maps Places & Routes */}
-            {showMapsCard && (
-              <div className="w-full max-w-xl relative">
-                <button
-                  type="button"
-                  onClick={() => setShowMapsCard(false)}
-                  aria-label="Close maps card"
-                  className="absolute right-2.5 top-2.5 z-10 p-1 rounded bg-slate-900/90 text-slate-400 hover:text-white border border-slate-700"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-                <MapsIntelligenceCard
-                  apiKey={mapsApiKey}
-                  places={mapsPlaces}
-                  route={mapsRoute}
-                  quotaExceeded={mapsQuotaExceeded}
-                  onQuickSearch={(q) => void executeFallbackVoiceCommand(`find ${q} on map`)}
-                />
-              </div>
-            )}
-
-            {/* Context-Only HUD 1: Incoming Call Assistance */}
-            {incomingCall && incomingCall.status === 'ringing' && (
-              <div className="w-full max-w-lg px-4 py-3.5 bg-[#091526]/95 border border-cyan-400/50 rounded-xl space-y-2.5 shadow-[0_12px_36px_rgba(6,182,212,0.2)]">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-lg bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-300 shrink-0">
-                      <Phone className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-hud uppercase tracking-wider text-cyan-300">
-                        Incoming Call · {incomingCall.appSource}
-                      </div>
-                      <div className="text-sm font-semibold text-white">
-                        {incomingCall.callerName}
-                      </div>
-                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onUpdateIncomingCall(null)}
-                    aria-label="Dismiss call HUD"
-                    className="p-1 text-slate-400 hover:text-white"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                {incomingCall.actionNote && (
-                  <p className="text-xs text-slate-300">{incomingCall.actionNote}</p>
                 )}
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onUpdateIncomingCall((prev) =>
-                        prev ? { ...prev, status: 'answered', actionNote: 'Answered' } : prev
-                      );
-                      if (companionRef.current?.connected) {
-                        void companionRef.current.sendCommand('incoming_call_action', {
-                          callAction: 'answer',
-                          callerName: incomingCall.callerName,
-                        });
-                      }
-                      setActionNotice(`Answered call from ${incomingCall.callerName}.`);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-emerald-400 hover:bg-emerald-300 text-slate-950 rounded-lg"
-                  >
-                    <Phone className="w-3.5 h-3.5" />
-                    <span>Answer</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const replyText =
-                        config.callConfig?.busyReplyText ||
-                        'Hasan is busy right now and will get back to you shortly.';
-                      onUpdateIncomingCall((prev) =>
-                        prev ? { ...prev, status: 'busy_replied', actionNote: replyText } : prev
-                      );
-                      if (companionRef.current?.connected) {
-                        void companionRef.current.sendCommand('incoming_call_action', {
-                          callAction: 'busy_reply',
-                          replyText,
-                        });
-                      }
-                      setActionNotice(`Sent busy reply for ${incomingCall.callerName}.`);
-                    }}
-                    className="px-3 py-1.5 text-xs font-medium bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 rounded-lg"
-                  >
-                    Busy Reply
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onUpdateIncomingCall((prev) =>
-                        prev ? { ...prev, status: 'declined', actionNote: 'Declined' } : prev
-                      );
-                      if (companionRef.current?.connected) {
-                        void companionRef.current.sendCommand('incoming_call_action', {
-                          callAction: 'decline',
-                        });
-                      }
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-200 rounded-lg"
-                  >
-                    <PhoneOff className="w-3.5 h-3.5" />
-                    <span>Decline</span>
-                  </button>
-                </div>
-              </div>
-            )}
 
-            {/* Context-Only HUD 2: Ringing Alarm HUD */}
-            {ringingAlarm && (
-              <div className="w-full max-w-lg px-4 py-3 bg-amber-950/92 border border-amber-400/60 rounded-xl flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <AlarmClock className="w-5 h-5 text-amber-300 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-xs font-hud uppercase tracking-wider text-amber-300">
-                      {ringingAlarm.kind === 'alarm' ? 'Alarm Ringing' : 'Timer Complete'}
-                    </div>
-                    <div className="text-sm font-semibold text-white truncate">
-                      {ringingAlarm.title}
-                    </div>
+                {actionNotice && !errorMessage && (
+                  <div className="max-w-xl px-3.5 py-2 rounded-xl bg-cyan-950/90 border border-cyan-500/35 text-xs text-cyan-200 flex items-center gap-2">
+                    <span>{actionNotice}</span>
+                    <button
+                      type="button"
+                      onClick={() => setActionNotice(null)}
+                      aria-label="Dismiss notice"
+                      className="text-cyan-300 hover:text-white"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void onUpdateSchedule(ringingAlarm.id, { snoozeMinutes: 5 })
-                    }
-                    className="px-2.5 py-1.5 text-xs font-medium bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/45 text-amber-100 rounded-lg"
-                  >
-                    Snooze 5m
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      stopAllSpeaking();
-                      void onUpdateSchedule(ringingAlarm.id, { status: 'completed' });
-                    }}
-                    className="px-2.5 py-1.5 text-xs font-semibold bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-lg"
-                  >
-                    Dismiss
-                  </button>
-                </div>
-              </div>
-            )}
+                )}
 
-            {/* Context-Only HUD 3: Active Timer Countdown & Controls */}
-            {focusedTimer && (
-              <div className="w-full max-w-lg px-4 py-3 bg-[#081324]/95 border border-cyan-500/40 rounded-xl space-y-2.5">
-                {activeTimersList.length > 1 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {activeTimersList.map((t) => (
+                {latestAlert && (
+                  <div className="max-w-xl px-3.5 py-2 rounded-xl bg-cyan-950/92 border border-cyan-400/50 text-xs text-cyan-100 flex items-center gap-2">
+                    <Volume2 className="w-4 h-4 text-cyan-300 shrink-0" />
+                    <span className="font-medium">{latestAlert.title}</span>
+                    {onDismissAlert && (
                       <button
-                        key={t.id}
                         type="button"
-                        onClick={() => setSelectedTimerId(t.id)}
-                        className={`px-2 py-0.5 text-[11px] font-mono rounded border transition-colors ${
-                          t.id === focusedTimer.id
-                            ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200'
-                            : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200'
-                        }`}
+                        onClick={onDismissAlert}
+                        aria-label="Dismiss alert"
+                        className="text-cyan-300 hover:text-white"
                       >
-                        {t.label} ({formatTimerHud(t.remainingSeconds)})
+                        <X className="w-3.5 h-3.5" />
                       </button>
-                    ))}
+                    )}
                   </div>
                 )}
 
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="relative w-11 h-11 shrink-0">
-                      <svg viewBox="0 0 36 36" className="w-11 h-11 -rotate-90">
-                        <circle
-                          cx="18"
-                          cy="18"
-                          r="15"
-                          fill="none"
-                          stroke="rgba(30,41,59,0.9)"
-                          strokeWidth="3"
-                        />
-                        <circle
-                          cx="18"
-                          cy="18"
-                          r="15"
-                          fill="none"
-                          stroke={focusedTimer.paused ? '#f59e0b' : '#22d3ee'}
-                          strokeWidth="3"
-                          strokeDasharray={`${Math.max(
-                            2,
-                            (focusedTimer.remainingSeconds /
-                              Math.max(1, focusedTimer.totalSeconds)) *
-                              94.2
-                          )} 94.2`}
-                          strokeLinecap="round"
-                        />
-                      </svg>
-                      <Timer className="w-4 h-4 text-cyan-300 absolute inset-0 m-auto" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs text-slate-400 truncate">
-                        {focusedTimer.label}{' '}
-                        {focusedTimer.paused ? '· Paused' : '· Running'}
+                {toolProgressText && (
+                  <div className="px-3.5 py-1.5 rounded-lg bg-slate-900/95 border border-cyan-500/30 text-xs font-mono text-cyan-200">
+                    {toolProgressText}
+                  </div>
+                )}
+              </div>
+
+              {(weatherCard || newsCard) && (
+                <div className="max-w-2xl mx-auto relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWeatherCard(null);
+                      setNewsCard(null);
+                    }}
+                    aria-label="Dismiss weather and news briefing"
+                    className="absolute right-2.5 top-2.5 z-10 p-1 rounded bg-slate-900/90 text-slate-400 hover:text-white border border-slate-700"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                  <WeatherNewsBriefingCard weather={weatherCard} news={newsCard} />
+                </div>
+              )}
+
+              {showMapsCard && (
+                <div className="max-w-2xl mx-auto relative">
+                  <button
+                    type="button"
+                    onClick={() => setShowMapsCard(false)}
+                    aria-label="Close maps card"
+                    className="absolute right-2.5 top-2.5 z-10 p-1 rounded bg-slate-900/90 text-slate-400 hover:text-white border border-slate-700"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                  <MapsIntelligenceCard
+                    apiKey={mapsApiKey}
+                    places={mapsPlaces}
+                    route={mapsRoute}
+                    quotaExceeded={mapsQuotaExceeded}
+                    onQuickSearch={(q) => void executeFallbackVoiceCommand(`find ${q} on map`)}
+                  />
+                </div>
+              )}
+
+              {incomingCall && incomingCall.status === 'ringing' && (
+                <div className="max-w-lg mx-auto px-4 py-3 bg-[#091526]/95 border border-cyan-400/50 rounded-xl space-y-2">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <Phone className="w-4 h-4 text-cyan-300 shrink-0" />
+                      <div>
+                        <div className="text-xs font-hud uppercase tracking-wider text-cyan-300">
+                          Incoming Call · {incomingCall.appSource}
+                        </div>
+                        <div className="text-sm font-semibold text-white">
+                          {incomingCall.callerName}
+                        </div>
                       </div>
-                      <div className="text-xl font-hud font-bold tabular-nums text-cyan-200 tracking-wider">
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateIncomingCall(null)}
+                      aria-label="Dismiss call HUD"
+                      className="p-1 text-slate-400 hover:text-white"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateIncomingCall((prev) =>
+                          prev ? { ...prev, status: 'answered', actionNote: 'Answered' } : prev
+                        );
+                        if (companionRef.current?.connected) {
+                          void companionRef.current.sendCommand('incoming_call_action', {
+                            callAction: 'answer',
+                            callerName: incomingCall.callerName,
+                          });
+                        }
+                        setActionNotice(`Answered call from ${incomingCall.callerName}.`);
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold bg-emerald-400 text-slate-950 rounded-lg"
+                    >
+                      <Phone className="w-3 h-3" />
+                      <span>Answer</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateIncomingCall((prev) =>
+                          prev ? { ...prev, status: 'declined', actionNote: 'Declined' } : prev
+                        );
+                        if (companionRef.current?.connected) {
+                          void companionRef.current.sendCommand('incoming_call_action', {
+                            callAction: 'decline',
+                          });
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1 text-xs font-medium bg-rose-500/20 border border-rose-400/40 text-rose-200 rounded-lg"
+                    >
+                      <PhoneOff className="w-3 h-3" />
+                      <span>Decline</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {ringingAlarm && (
+                <div className="max-w-lg mx-auto px-4 py-2.5 bg-amber-950/92 border border-amber-400/60 rounded-xl flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <AlarmClock className="w-4 h-4 text-amber-300 shrink-0" />
+                    <span className="text-xs font-semibold text-white truncate">
+                      {ringingAlarm.kind === 'alarm' ? 'Alarm Ringing: ' : 'Timer Done: '}
+                      {ringingAlarm.title}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void onUpdateSchedule(ringingAlarm.id, { snoozeMinutes: 5 })}
+                      className="px-2.5 py-1 text-xs bg-amber-500/25 border border-amber-400/45 text-amber-100 rounded-lg"
+                    >
+                      Snooze 5m
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopAllSpeaking();
+                        void onUpdateSchedule(ringingAlarm.id, { status: 'completed' });
+                      }}
+                      className="px-2.5 py-1 text-xs font-semibold bg-amber-400 text-slate-950 rounded-lg"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {focusedTimer && (
+                <div className="max-w-lg mx-auto px-4 py-2.5 bg-[#081324]/95 border border-cyan-500/40 rounded-xl flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Timer className="w-4 h-4 text-cyan-300 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-slate-400 truncate">{focusedTimer.label}</div>
+                      <div className="text-base font-hud font-bold tabular-nums text-cyan-200">
                         {formatTimerHud(focusedTimer.remainingSeconds)}
                       </div>
                     </div>
                   </div>
-
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
                       onClick={() =>
-                        void onUpdateSchedule(focusedTimer.id, {
-                          paused: !focusedTimer.paused,
-                        })
+                        void onUpdateSchedule(focusedTimer.id, { paused: !focusedTimer.paused })
                       }
-                      aria-label={focusedTimer.paused ? 'Resume timer' : 'Pause timer'}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 rounded-lg"
+                      className="px-2.5 py-1 text-xs bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 rounded-lg"
                     >
-                      {focusedTimer.paused ? (
-                        <>
-                          <Play className="w-3.5 h-3.5" />
-                          <span>Resume</span>
-                        </>
-                      ) : (
-                        <>
-                          <Pause className="w-3.5 h-3.5" />
-                          <span>Pause</span>
-                        </>
-                      )}
+                      {focusedTimer.paused ? 'Resume' : 'Pause'}
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
-                        void onUpdateSchedule(focusedTimer.id, { restart: true })
-                      }
-                      aria-label="Restart timer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 rounded-lg"
+                      onClick={() => void onUpdateSchedule(focusedTimer.id, { restart: true })}
+                      className="px-2 py-1 text-xs bg-slate-900 border border-slate-700 text-slate-200 rounded-lg"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Restart</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
-                        void onUpdateSchedule(focusedTimer.id, { status: 'cancelled' })
-                      }
-                      aria-label="Cancel timer"
-                      className="p-1.5 text-slate-400 hover:text-rose-300 bg-slate-900 border border-slate-800 rounded-lg"
+                      onClick={() => void onUpdateSchedule(focusedTimer.id, { status: 'cancelled' })}
+                      className="p-1 text-slate-400 hover:text-rose-300"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {/* Context-Only HUD 4: Real Browser Automation Progress, Clickable Results & Sensitive Confirmation Gate */}
-            {browserSnapshot.status !== 'idle' &&
-              (showBrowserHud ||
-                browserSnapshot.active ||
-                browserSnapshot.results.length > 0 ||
-                browserSnapshot.status === 'awaiting_confirmation') && (
-                <div className="w-full max-w-xl px-4 py-3 bg-[#081324]/95 border border-cyan-500/40 rounded-xl space-y-2.5 text-left">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 text-xs font-hud uppercase tracking-wider text-cyan-300">
-                        <Globe className="w-3.5 h-3.5 shrink-0" />
-                        <span>
-                          Browser Engine · {browserSnapshot.engine.toUpperCase()} ·{' '}
-                          {browserSnapshot.status}
-                        </span>
-                      </div>
-                      <div className="text-sm font-semibold text-white truncate mt-0.5">
-                        {browserSnapshot.pageTitle ||
-                          browserSnapshot.currentUrl ||
-                          'Chromium Session'}
-                      </div>
-                      {browserSnapshot.currentUrl && (
-                        <div className="text-[11px] font-mono text-slate-400 truncate">
-                          {browserSnapshot.currentUrl}
+              {browserSnapshot.status !== 'idle' &&
+                (showBrowserHud ||
+                  browserSnapshot.active ||
+                  browserSnapshot.results.length > 0 ||
+                  browserSnapshot.status === 'awaiting_confirmation') && (
+                  <div className="max-w-xl mx-auto px-4 py-3 bg-[#081324]/95 border border-cyan-500/40 rounded-xl space-y-2 text-left">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 text-xs font-hud uppercase text-cyan-300">
+                          <Globe className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            Browser · {browserSnapshot.engine.toUpperCase()} · {browserSnapshot.status}
+                          </span>
                         </div>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      {browserSnapshot.status === 'running' && (
-                        <button
-                          type="button"
-                          onClick={() => void onAbortBrowserAction()}
-                          className="px-2.5 py-1 text-[11px] font-semibold bg-rose-500/20 border border-rose-400/40 text-rose-200 rounded-md"
-                        >
-                          Stop
-                        </button>
-                      )}
+                        <div className="text-xs font-semibold text-white truncate">
+                          {browserSnapshot.pageTitle || browserSnapshot.currentUrl || 'Chromium'}
+                        </div>
+                      </div>
                       <button
                         type="button"
                         onClick={() => setShowBrowserHud(false)}
@@ -5384,922 +6179,871 @@ export const LiveSandbox: React.FC<LiveSandboxProps> = ({
                         <X className="w-4 h-4" />
                       </button>
                     </div>
-                  </div>
-
-                  {browserSnapshot.sensitivePrompt && (
-                    <div className="p-2.5 rounded-lg bg-amber-950/75 border border-amber-400/45 space-y-2">
-                      <div className="text-xs font-semibold text-amber-200">
-                        {browserSnapshot.sensitivePrompt.message}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void onExecuteBrowserAction({
-                              action:
-                                browserSnapshot.sensitivePrompt!.pendingAction || 'confirm',
-                              url: browserSnapshot.sensitivePrompt!.targetUrl,
-                              confirmedSensitive: true,
-                            })
-                          }
-                          className="px-3 py-1 text-xs font-semibold bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-md"
-                        >
-                          Confirm & Proceed
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void onAbortBrowserAction()}
-                          className="px-3 py-1 text-xs bg-slate-800 text-slate-200 rounded-md"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {browserSnapshot.steps.length > 0 && (
-                    <div className="text-[11px] font-mono text-cyan-200/90 space-y-0.5 max-h-16 overflow-y-auto">
-                      {browserSnapshot.steps.slice(0, 3).map((st, idx) => (
-                        <div key={`${st.timestamp}_${idx}`} className="truncate">
-                          {st.ok ? '✓' : '✕'} {st.step}
+                    {browserSnapshot.sensitivePrompt && (
+                      <div className="p-2 rounded bg-amber-950/75 border border-amber-400/45 space-y-1.5 text-xs">
+                        <div className="font-semibold text-amber-200">
+                          {browserSnapshot.sensitivePrompt.message}
                         </div>
-                      ))}
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void onExecuteBrowserAction({
+                                action: browserSnapshot.sensitivePrompt!.pendingAction || 'confirm',
+                                url: browserSnapshot.sensitivePrompt!.targetUrl,
+                                confirmedSensitive: true,
+                              })
+                            }
+                            className="px-3 py-1 text-xs font-semibold bg-amber-400 text-slate-950 rounded"
+                          >
+                            Confirm &amp; Proceed
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void onAbortBrowserAction()}
+                            className="px-3 py-1 text-xs bg-slate-800 text-slate-200 rounded"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void onExecuteBrowserAction({ action: 'scroll', direction: 'down' })}
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] bg-slate-900 border border-slate-700 rounded"
+                      >
+                        <ArrowDown className="w-3 h-3" />
+                        <span>Scroll</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onExecuteBrowserAction({ action: 'back' })}
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] bg-slate-900 border border-slate-700 rounded"
+                      >
+                        <ArrowLeft className="w-3 h-3" />
+                        <span>Back</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onExecuteBrowserAction({ action: 'read_page' })}
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] bg-slate-900 border border-slate-700 text-cyan-200 rounded"
+                      >
+                        <Radar className="w-3 h-3" />
+                        <span>Read Page</span>
+                      </button>
                     </div>
-                  )}
+                  </div>
+                )}
 
-                  {browserSnapshot.results.length > 0 && (
-                    <div className="space-y-1 max-h-36 overflow-y-auto pr-1">
-                      {browserSnapshot.results.slice(0, 5).map((r) => (
-                        <button
-                          key={`${r.index}_${r.url}`}
-                          type="button"
-                          onClick={() =>
-                            void onExecuteBrowserAction({
-                              action: 'open_result',
-                              resultIndex: r.index,
-                            })
-                          }
-                          className="w-full text-left px-2.5 py-1.5 rounded-lg bg-slate-900/90 hover:bg-cyan-950/60 border border-slate-800 hover:border-cyan-500/40 transition-colors"
-                        >
-                          <div className="text-xs font-medium text-cyan-200 truncate">
-                            {r.index}. {r.title}
-                          </div>
-                          {r.snippet && (
-                            <div className="text-[11px] text-slate-400 truncate">
-                              {r.snippet}
-                            </div>
-                          )}
-                        </button>
-                      ))}
+              {queuedAlerts.length > 0 && (
+                <div className="max-w-lg mx-auto px-3.5 py-2 rounded-xl bg-slate-900/95 border border-cyan-500/30 flex items-center justify-between gap-2 text-xs">
+                  <span>{queuedAlerts.length} queued notification(s).</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const first = queuedAlerts[0];
+                      setQueuedAlerts([]);
+                      if (first) {
+                        setJarvisSubtitle(first.spokenText);
+                        void speakWithAgentVoice(first.spokenText, { updateCoreState: !isLiveConnected });
+                      }
+                    }}
+                    className="px-2.5 py-1 text-[11px] bg-cyan-500/20 text-cyan-200 rounded-md"
+                  >
+                    Read Now
+                  </button>
+                </div>
+              )}
+
+              {launchTarget && (
+                <div className="max-w-lg mx-auto px-4 py-3 bg-[#0a1426]/92 border border-cyan-500/35 rounded-xl space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-white truncate">{launchTarget.name}</div>
+                      <div className="text-slate-400 truncate">{hostnameLabel}</div>
                     </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setLaunchTarget(null)}
+                      aria-label="Dismiss launch card"
+                      className="p-1 text-slate-400 hover:text-white"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href={launchTarget.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 font-semibold bg-cyan-400 text-slate-950 rounded-lg"
+                    >
+                      <span>Open {launchTarget.name}</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
                     <button
                       type="button"
                       onClick={() =>
-                        void onExecuteBrowserAction({ action: 'scroll', direction: 'down' })
+                        void navigator.clipboard
+                          ?.writeText(launchTarget.url)
+                          .then(() =>
+                            setLaunchTarget((p) => (p ? { ...p, copiedUrl: true } : p))
+                          )
                       }
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 rounded-md"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg"
                     >
-                      <ArrowDown className="w-3 h-3" />
-                      <span>Scroll</span>
+                      {launchTarget.copiedUrl ? <Check className="w-3 h-3 text-cyan-300" /> : <Copy className="w-3 h-3" />}
+                      <span>{launchTarget.copiedUrl ? 'Copied' : 'Copy URL'}</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => void onExecuteBrowserAction({ action: 'back' })}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 rounded-md"
-                    >
-                      <ArrowLeft className="w-3 h-3" />
-                      <span>Back</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void onExecuteBrowserAction({ action: 'new_tab' })}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 rounded-md"
-                    >
-                      <Plus className="w-3 h-3" />
-                      <span>New Tab</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void onExecuteBrowserAction({ action: 'read_page' })}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] bg-slate-900 hover:bg-slate-800 border border-slate-700 text-cyan-200 rounded-md"
-                    >
-                      <Radar className="w-3 h-3" />
-                      <span>Read Page</span>
-                    </button>
-                    {browserSnapshot.currentUrl && (
-                      <a
-                        href={browserSnapshot.currentUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 rounded-md ml-auto"
+                    {telemetry.companionConnected && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void companionRef.current?.sendCommand('companion_open_url', {
+                            url: launchTarget.url,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-3 py-1.5 bg-cyan-950/60 border border-cyan-500/35 text-cyan-200 rounded-lg"
                       >
-                        <span>Open Tab</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
+                        <Laptop className="w-3 h-3" />
+                        <span>Open on PC</span>
+                      </button>
                     )}
                   </div>
                 </div>
               )}
 
-            {/* Context-Only HUD 5: Quiet Queued Notifications indicator during Gaming / Busy / DND */}
-            {queuedAlerts.length > 0 && (
-              <div className="w-full max-w-lg px-3.5 py-2 rounded-xl bg-slate-900/95 border border-cyan-500/30 flex items-center justify-between gap-2 text-xs">
-                <span className="text-slate-200">
-                  {queuedAlerts.length} update{queuedAlerts.length === 1 ? '' : 's'} queued quietly while busy/gaming.
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const first = queuedAlerts[0];
-                    setQueuedAlerts([]);
-                    if (first) {
-                      setJarvisSubtitle(first.spokenText);
-                      void speakWithAgentVoice(first.spokenText, {
-                        updateCoreState: !isLiveConnected,
-                      });
-                    }
-                  }}
-                  className="px-2.5 py-1 text-[11px] font-medium bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 rounded-md shrink-0"
-                >
-                  Read Now
-                </button>
-              </div>
-            )}
-
-            {/* Instant Launch Card for opened apps/websites */}
-            {launchTarget && (
-              <div className="w-full max-w-lg px-4 py-3 bg-[#0a1426]/92 border border-cyan-500/35 rounded-xl space-y-2.5">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold text-white truncate">
-                      {launchTarget.name}
-                    </div>
-                    <div className="text-xs text-slate-400 truncate">
-                      <span>{hostnameLabel}</span>
-                      {launchTarget.searchQuery && (
-                        <>
-                          <span aria-hidden="true"> · </span>
-                          <span>{launchTarget.searchQuery}</span>
-                        </>
-                      )}
-                      <span aria-hidden="true"> · </span>
-                      <span
-                        className={
-                          launchTarget.popupBlocked
-                            ? 'text-amber-300 font-medium'
-                            : 'text-cyan-300'
-                        }
-                      >
-                        {launchTarget.launchedVia === 'companion'
-                          ? 'Opened on PC'
-                          : launchTarget.popupBlocked
-                          ? 'Auto-popup blocked'
-                          : 'Tab ready'}
-                      </span>
-                    </div>
+              {pendingProposals.length > 0 && (
+                <div className="max-w-md mx-auto px-4 py-2.5 bg-cyan-950/92 border border-cyan-400/40 rounded-xl flex items-center justify-between gap-3 text-xs">
+                  <div className="min-w-0 truncate">
+                    <span className="font-mono text-cyan-300">{pendingProposals[0].key}:</span>{' '}
+                    {pendingProposals[0].value}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setLaunchTarget(null)}
-                    aria-label="Dismiss launch card"
-                    className="p-1.5 text-slate-400 hover:text-white rounded-md shrink-0"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                {launchTarget.popupBlocked && (
-                  <p className="text-xs text-amber-200/90 leading-relaxed">
-                    Your browser blocked automatic tab opening. Click{' '}
-                    <span className="font-semibold text-white">Open {launchTarget.name}</span>{' '}
-                    below to launch immediately.
-                  </p>
-                )}
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <a
-                    href={launchTarget.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() =>
-                      setLaunchTarget((prev) =>
-                        prev
-                          ? { ...prev, popupBlocked: false, launchedVia: 'browser_tab' }
-                          : prev
-                      )
-                    }
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-950 bg-cyan-400 hover:bg-cyan-300 rounded-lg transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <span>Open {launchTarget.name}</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void navigator.clipboard
-                        ?.writeText(launchTarget.url)
-                        .then(() => {
-                          setLaunchTarget((prev) =>
-                            prev ? { ...prev, copiedUrl: true } : prev
-                          );
-                        })
-                        .catch(() => {});
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-200 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
-                  >
-                    {launchTarget.copiedUrl ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-cyan-300" />
-                        <span>Copied</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5 text-slate-400" />
-                        <span>Copy URL</span>
-                      </>
-                    )}
-                  </button>
-
-                  {telemetry.companionConnected && (
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
                       onClick={() => {
-                        void companionRef.current
-                          ?.sendCommand('companion_open_url', { url: launchTarget.url })
-                          .then((res) => {
-                            if (res.ok) {
-                              setLaunchTarget((prev) =>
-                                prev
-                                  ? { ...prev, popupBlocked: false, launchedVia: 'companion' }
-                                  : prev
-                              );
-                              setActionNotice(`Opened ${launchTarget.name} on your PC.`);
-                            } else {
-                              setErrorMessage(res.message);
-                            }
-                          });
+                        const prop = pendingProposals[0];
+                        onAddOrUpdateMemory({
+                          key: prop.key,
+                          value: prop.value,
+                          category: prop.category,
+                        });
+                        setPendingProposals((prev) => prev.slice(1));
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-cyan-200 bg-cyan-950/60 hover:bg-cyan-900/60 border border-cyan-500/35 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                      className="px-2.5 py-1 bg-cyan-400 text-slate-950 font-semibold rounded-lg"
                     >
-                      <Laptop className="w-3.5 h-3.5" />
-                      <span>Open on PC</span>
+                      Approve
                     </button>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Inline Memory Proposal Card so voice memory saves require approval */}
-            {pendingProposals.length > 0 && (
-              <div className="w-full max-w-md px-4 py-3 bg-cyan-950/92 border border-cyan-400/40 rounded-xl flex items-center justify-between gap-3">
-                <div className="min-w-0 text-xs">
-                  <div className="font-semibold text-cyan-200">
-                    Save to Personal Memory?
-                  </div>
-                  <div className="text-slate-200 truncate">
-                    <span className="font-mono text-cyan-300">
-                      {pendingProposals[0].key}
-                    </span>
-                    : {pendingProposals[0].value}
+                    <button
+                      type="button"
+                      onClick={() => setPendingProposals((prev) => prev.slice(1))}
+                      className="px-2.5 py-1 bg-slate-800 text-slate-300 rounded-lg"
+                    >
+                      Dismiss
+                    </button>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const prop = pendingProposals[0];
-                      onAddOrUpdateMemory({
-                        key: prop.key,
-                        value: prop.value,
-                        category: prop.category,
-                      });
-                      setPendingProposals((prev) => prev.slice(1));
-                      setActionNotice(`Saved "${prop.key}" to memory.`);
-                    }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-cyan-400 text-slate-950 font-semibold text-xs rounded-lg whitespace-nowrap"
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Approve</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPendingProposals((prev) => prev.slice(1))}
-                    className="px-2.5 py-1.5 bg-slate-800 text-slate-300 text-xs rounded-lg whitespace-nowrap"
-                  >
-                    Dismiss
-                  </button>
-                </div>
-              </div>
-            )}
+              )}
 
-            {/* Explicit Confirmation Gate for sensitive Computer Control actions */}
-            {pendingConfirmation && (
-              <div className="w-full max-w-md px-4 py-3 bg-amber-950/92 border border-amber-400/45 rounded-xl space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="text-xs font-semibold text-amber-200">
-                      {pendingConfirmation.title}
+              {pendingConfirmation && (
+                <div className="max-w-md mx-auto px-4 py-3 bg-amber-950/92 border border-amber-400/45 rounded-xl space-y-2 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-semibold text-amber-200">{pendingConfirmation.title}</div>
+                      <p className="text-slate-200 mt-0.5">{pendingConfirmation.description}</p>
                     </div>
-                    <p className="text-xs text-slate-200 mt-0.5">
-                      {pendingConfirmation.description}
-                    </p>
+                    <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
                   </div>
-                  <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const action = pendingConfirmation;
+                        setPendingConfirmation(null);
+                        void executeBrowserOrCompanionControl(action.actionType, action.args);
+                      }}
+                      className="px-3 py-1.5 font-semibold bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-lg"
+                    >
+                      Confirm &amp; Execute
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (
+                          pendingConfirmation.actionType === 'companion_screen_ocr' ||
+                          pendingConfirmation.actionType === 'capture_screenshot'
+                        ) {
+                          setScreenCaptureProgress(null);
+                        }
+                        setPendingConfirmation(null);
+                      }}
+                      className="px-3 py-1.5 bg-slate-800 text-slate-200 rounded-lg"
+                    >
+                      Cancel
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const action = pendingConfirmation;
-                      setPendingConfirmation(null);
-                      void executeBrowserOrCompanionControl(
-                        action.actionType,
-                        action.args
-                      );
-                    }}
-                    className="px-3 py-1.5 text-xs font-semibold bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-lg whitespace-nowrap"
-                  >
-                    Confirm & Execute
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPendingConfirmation(null)}
-                    className="px-3 py-1.5 text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg whitespace-nowrap"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Screen Capture Preview */}
-            {screenshotPreview && (
-              <div className="w-full max-w-md p-3 bg-[#0a1426]/95 border border-cyan-500/30 rounded-xl space-y-2">
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-cyan-200">
-                    Captured Screen Frame ({screenshotPreview.width}×
-                    {screenshotPreview.height})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setScreenshotPreview(null)}
-                    aria-label="Close screenshot"
-                    className="text-slate-400 hover:text-white"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <img
-                  src={screenshotPreview.dataUrl}
-                  alt="Captured screen preview"
-                  className="w-full max-h-36 object-cover rounded-lg border border-slate-800"
-                />
-                {screenshotPreview.analysis && (
-                  <p className="text-xs text-slate-200 leading-relaxed">
-                    {screenshotPreview.analysis}
-                  </p>
-                )}
-                <button
-                  type="button"
-                  disabled={screenshotPreview.analyzing}
-                  onClick={() => void handleAnalyzeScreenshot()}
-                  className="px-3 py-1.5 text-xs font-medium bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg disabled:opacity-60"
-                >
-                  {screenshotPreview.analyzing
-                    ? 'Analyzing with Gemini...'
-                    : 'Analyze Screen with Jarvis'}
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Direct Action Command Bar + Primary Voice Controls */}
-          <div className="w-full max-w-xl space-y-3">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const cmd = commandInput.trim();
-                if (!cmd) return;
-                setCommandInput('');
-                void executeFallbackVoiceCommand(cmd);
-              }}
-              className="flex items-center gap-2 bg-[#08101e]/95 border border-cyan-500/25 rounded-xl px-3 py-1.5"
-            >
-              <Terminal className="w-4 h-4 text-cyan-400 shrink-0" />
-              <input
-                type="text"
-                value={commandInput}
-                onChange={(e) => setCommandInput(e.target.value)}
-                placeholder='Command August (e.g. "YouTube-e Minecraft search koro", "Set timer 2m", "Monitor GTA 6")'
-                className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none py-1.5"
-              />
-              <button
-                type="submit"
-                aria-label="Execute command"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-cyan-400 hover:bg-cyan-300 text-slate-950 rounded-lg transition-colors whitespace-nowrap shrink-0"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>Execute</span>
-              </button>
-            </form>
-
-            <div className="flex flex-wrap items-center justify-center gap-3">
-              {coreState === 'speaking' && !isLiveConnected && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    stopAllSpeaking();
-                    setActionNotice('Speech stopped.');
-                  }}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-amber-950 bg-amber-400 hover:bg-amber-300 rounded-xl transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Square className="w-3.5 h-3.5" />
-                  <span>Stop Speaking</span>
-                </button>
               )}
 
-              {!isLiveConnected && coreState !== 'standby' && (
-                <>
-                  {needsUserGesture ? (
+              {screenshotPreview && (
+                <div className="max-w-md mx-auto p-3 bg-[#0a1426]/95 border border-cyan-500/30 rounded-xl space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-cyan-200">
+                      Captured Frame ({screenshotPreview.width}×{screenshotPreview.height})
+                    </span>
                     <button
                       type="button"
-                      onClick={handleEnableAutoVoice}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-cyan-400 hover:bg-cyan-300 rounded-xl transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
+                      onClick={() => setScreenshotPreview(null)}
+                      aria-label="Close screenshot"
+                      className="text-slate-400 hover:text-white"
                     >
-                      <Radio className="w-4 h-4" />
-                      <span>Enable Auto-Voice</span>
+                      <X className="w-3.5 h-3.5" />
                     </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleWakeNow}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-cyan-400 hover:bg-cyan-300 rounded-xl transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
-                    >
-                      <Mic className="w-4 h-4" />
-                      <span>Tap to Talk</span>
-                    </button>
-                  )}
-
+                  </div>
+                  <img
+                    src={screenshotPreview.dataUrl}
+                    alt="Captured screen preview"
+                    className="w-full max-h-32 object-cover rounded border border-slate-800"
+                  />
+                  {screenshotPreview.analysis && <p className="text-slate-200">{screenshotPreview.analysis}</p>}
                   <button
                     type="button"
-                    onClick={needsUserGesture ? handleWakeNow : handleEnableAutoVoice}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-cyan-100 bg-slate-900/90 hover:bg-slate-800 border border-cyan-500/35 rounded-xl transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400"
+                    disabled={screenshotPreview.analyzing}
+                    onClick={() => void handleAnalyzeScreenshot()}
+                    className="px-3 py-1 bg-cyan-600 text-white rounded-lg disabled:opacity-60"
                   >
-                    {needsUserGesture ? (
-                      <>
-                        <Mic className="w-4 h-4 text-cyan-400" />
-                        <span>Wake Now</span>
-                      </>
-                    ) : (
-                      <>
-                        <Radio className="w-4 h-4 text-cyan-400" />
-                        <span>Enable Auto-Voice</span>
-                      </>
-                    )}
+                    {screenshotPreview.analyzing ? 'Analyzing...' : 'Analyze Screen with August'}
                   </button>
-                </>
-              )}
-
-              {coreState === 'standby' && (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleWakeNow}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-cyan-400 hover:bg-cyan-300 rounded-xl transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
-                  >
-                    <Mic className="w-4 h-4" />
-                    <span>Tap to Talk / Wake Now</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleStopListening}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-slate-200 bg-slate-900/90 hover:bg-slate-800 border border-slate-700 rounded-xl transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400"
-                  >
-                    <MicOff className="w-4 h-4" />
-                    <span>Stop Listening</span>
-                  </button>
-                </>
-              )}
-
-              {isLiveConnected && (
-                <>
-                  {isFallbackRecording ? (
-                    <button
-                      type="button"
-                      onClick={handleFinishFallbackRecording}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-cyan-400 hover:bg-cyan-300 rounded-xl transition-colors whitespace-nowrap shrink-0"
-                    >
-                      <Send className="w-4 h-4" />
-                      <span>Send Voice Command</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setIsMuted((prev) => !prev)}
-                      disabled={coreState === 'waking'}
-                      className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-xl border transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 ${
-                        isMuted
-                          ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
-                          : 'bg-slate-900/90 border-cyan-500/30 text-slate-100 hover:bg-slate-800'
-                      }`}
-                    >
-                      {isMuted ? (
-                        <>
-                          <MicOff className="w-4 h-4" />
-                          <span>Unmute Microphone</span>
-                        </>
-                      ) : (
-                        <>
-                          <Volume2 className="w-4 h-4 text-cyan-400" />
-                          <span>Mute Microphone</span>
-                        </>
-                      )}
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={handleStopListening}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xl transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <PhoneOff className="w-4 h-4" />
-                    <span>Stop Listening</span>
-                  </button>
-                </>
+                </div>
               )}
             </div>
+          )}
+
+          {/* Main Bento Command Center Grid (kept mounted so Three.js WebGL & voice pipeline stay uninterrupted) */}
+          <div className={activeCommandSection === 'command_center' ? 'block' : 'hidden'}>
+            <CommandCenterGrid
+              coreStageSlot={coreStageSlot}
+              coreState={effectiveCoreState}
+              avatarMode={avatarMode}
+              onChangeAvatarMode={setAvatarMode}
+              isLiveConnected={isLiveConnected}
+              voiceStatusDetail={voiceStatusDetail}
+              memories={state.memory}
+              tasks={state.tasks}
+              schedules={schedules}
+              executionLogs={executionLogs}
+              monitorUpdates={monitorUpdates}
+              appNotifications={appNotifications}
+              workflows={workflows}
+              agentRuns={agentRuns}
+              browserSnapshot={browserSnapshot}
+              companionConnected={telemetry.companionConnected}
+              companionState={telemetry.companionState}
+              pythonAgentConnected={telemetry.pythonAgentConnected}
+              haConnected={haConnected}
+              haEntities={haEntities}
+              pcHardwareTelemetry={pcHardwareTelemetry}
+              serverMetrics={serverMetrics}
+              llmProviders={llmProviders}
+              messageCount={messages.length}
+              hudNowMs={hudNowMs}
+              activeModeId={activeModeId}
+              onSelectSection={setActiveCommandSection}
+              onQuickCreateTask={() => setActiveCommandSection('tasks')}
+              onCaptureScreenOcr={() =>
+                handleComputerActionSignal({ action: 'companion_screen_ocr' })
+              }
+              onStartVoiceChat={() => {
+                if (needsUserGesture) {
+                  handleEnableAutoVoice();
+                } else if (!isLiveConnected) {
+                  handleWakeNow();
+                }
+              }}
+              onRunFirstWorkflow={() => {
+                if (workflows.length > 0) {
+                  void executeFallbackVoiceCommand(`run workflow ${workflows[0].name}`);
+                } else {
+                  setActiveCommandSection('workflows');
+                }
+              }}
+            />
           </div>
-        </div>
 
-        {!cinematicMode && showRightPanel && (
-          <JarvisSidePanels
-            side="right"
-            activeLeftTab={activeLeftTab}
-            activeRightTab={activeRightTab}
-            onSelectLeftTab={setActiveLeftTab}
-            onSelectRightTab={setActiveRightTab}
-            onClosePanel={() => setShowRightPanel(false)}
-            user={user}
-            authLoading={authLoading}
-            cloudError={cloudError}
-            onSignIn={onSignIn}
-            onSignOut={onSignOut}
-            state={state}
-            config={config}
-            onUpdateConfig={onUpdateConfig}
-            onOpenBackupModal={() => setIsBackupModalOpen(true)}
-            onAddTask={onAddTask}
-            onToggleTask={onToggleTask}
-            onDeleteTask={onDeleteTask}
-            schedules={schedules}
-            executionLogs={executionLogs}
-            quotaStatus={quotaStatus}
-            notificationPermission={notificationPermission}
-            onRequestNotificationPermission={onRequestNotificationPermission}
-            onCreateSchedule={onCreateSchedule}
-            onUpdateSchedule={onUpdateSchedule}
-            onDeleteSchedule={onDeleteSchedule}
-            onClearExecutionLogs={onClearExecutionLogs}
-            monitorTopics={monitorTopics}
-            monitorUpdates={monitorUpdates}
-            onCreateMonitor={onCreateMonitor}
-            onUpdateMonitor={onUpdateMonitor}
-            onDeleteMonitor={onDeleteMonitor}
-            onCheckMonitorNow={onCheckMonitorNow}
-            onPauseAllMonitors={onPauseAllMonitors}
-            onResumeAllMonitors={onResumeAllMonitors}
-            desktopContext={desktopContext}
-            onToggleDesktopAwareness={handleToggleDesktopAwareness}
-            onTriggerLocalIncomingCall={(callerName) =>
-              onTriggerLocalIncomingCall(callerName)
-            }
-            pendingProposals={pendingProposals}
-            lastMemoriesUsed={lastMemoriesUsed}
-            onApproveProposal={(id) => {
-              const prop = pendingProposals.find((p) => p.id === id);
-              if (!prop) return;
-              onAddOrUpdateMemory({
-                key: prop.key,
-                value: prop.value,
-                category: prop.category,
-              });
-              setPendingProposals((prev) => prev.filter((p) => p.id !== id));
-              setActionNotice(`Saved memory "${prop.key}" to your Personal Memory Vault.`);
-            }}
-            onDismissProposal={(id) =>
-              setPendingProposals((prev) => prev.filter((p) => p.id !== id))
-            }
-            onAddOrUpdateMemory={onAddOrUpdateMemory}
-            onDeleteMemory={onDeleteMemory}
-            onRequestClearAllMemories={() =>
-              setPendingConfirmation({
-                id: `clear_mem_${Date.now()}`,
-                toolName: 'memory_vault',
-                title: 'Confirm Clear All Memories',
-                description: `Permanently delete all ${state.memory.length} saved memories from your vault?`,
-                target: 'All Personal Memories',
-                actionType: 'clear_all_memories',
-                args: {},
-                riskLevel: 'high',
-              })
-            }
-            onRerunHistoryQuery={(q) =>
-              void startVoiceSession(q, !config.continuousMode)
-            }
-            onDeleteHistoryItem={onDeleteHistoryItem}
-            onUpdateEnvironment={onUpdateEnvironment}
-            telemetry={telemetry}
-            micPrivacyStatus={micPrivacyStatus}
-            voiceStatusDetail={voiceStatusDetail}
-            isLiveConnected={isLiveConnected}
-            onTestAgentVoice={handleTestAgentVoice}
-            isTestingVoice={isTestingVoice}
-            selectedFolderName={selectedFolderName}
-            folderEntries={folderEntries}
-            onRequestScreenshot={() =>
-              handleComputerActionSignal({ action: 'capture_screenshot' })
-            }
-            onOpenLocalFile={() =>
-              handleComputerActionSignal({ action: 'open_local_file' })
-            }
-            onSelectLocalFolder={() => {
-              void pickDirectoryHandle()
-                .then(async (handle) => {
-                  dirHandleRef.current = handle;
-                  setSelectedFolderName(handle.name);
-                  const entries = await listAndSearchDirectory(handle);
-                  setFolderEntries(entries);
-                })
-                .catch((err) =>
-                  setErrorMessage(
-                    err instanceof Error ? err.message : 'Folder access denied.'
-                  )
-                );
-            }}
-            onRequestCreateFolder={(folderName) =>
-              handleComputerActionSignal({
-                action: 'create_local_folder',
-                target: folderName,
-              })
-            }
-            onConnectCompanion={() => {
-              void companionRef.current
-                ?.connect(
-                  config.companionUrl || 'ws://127.0.0.1:4849',
-                  config.companionPairingToken
-                )
-                .then((ok) => {
-                  if (!ok) {
-                    setErrorMessage(
-                      'Desktop Companion did not respond on local port 4849. Start jarvis-companion.mjs on your PC first.'
-                    );
-                  } else {
-                    setActionNotice('Desktop Companion connected.');
-                  }
+          {/* Dedicated Interactive Views for All Other 15 Sidebar Sections */}
+          {activeCommandSection !== 'command_center' && (
+            <CommandSectionViews
+              section={activeCommandSection}
+              defaultToolsSubTab={toolsInitialSubTab}
+              onSelectSection={setActiveCommandSection}
+              user={user}
+              cloudError={cloudError}
+              onSignIn={onSignIn}
+              onSignOut={onSignOut}
+              coreState={effectiveCoreState}
+              voiceStatusDetail={voiceStatusDetail}
+              userSubtitle={userSubtitle}
+              jarvisSubtitle={jarvisSubtitle}
+              activeScopeLabel={activeScopeLabel}
+              activeCitations={activeCitations}
+              visibleMemoriesUsed={visibleMemoriesUsed}
+              isLiveConnected={isLiveConnected}
+              isFallbackRecording={isFallbackRecording}
+              isMuted={isMuted}
+              needsUserGesture={needsUserGesture}
+              onWakeNow={handleWakeNow}
+              onEnableAutoVoice={handleEnableAutoVoice}
+              onStopListening={handleStopListening}
+              onToggleMute={() => setIsMuted((p) => !p)}
+              onFinishFallbackRecording={handleFinishFallbackRecording}
+              onStopSpeaking={() => {
+                stopAllSpeaking();
+                setActionNotice('Speech stopped.');
+              }}
+              onRunCommand={(cmd) => void executeFallbackVoiceCommand(cmd)}
+              onTestAgentVoice={handleTestAgentVoice}
+              isTestingVoice={isTestingVoice}
+              state={state}
+              config={config}
+              messages={messages}
+              onUpdateConfig={onUpdateConfig}
+              onOpenBackupModal={() => setIsBackupModalOpen(true)}
+              onAddTask={onAddTask}
+              onToggleTask={onToggleTask}
+              onDeleteTask={onDeleteTask}
+              onUpdateEnvironment={onUpdateEnvironment}
+              schedules={schedules}
+              executionLogs={executionLogs}
+              quotaStatus={quotaStatus}
+              onCreateSchedule={onCreateSchedule}
+              onUpdateSchedule={onUpdateSchedule}
+              onDeleteSchedule={onDeleteSchedule}
+              onClearExecutionLogs={onClearExecutionLogs}
+              monitorTopics={monitorTopics}
+              monitorUpdates={monitorUpdates}
+              onCreateMonitor={onCreateMonitor}
+              onUpdateMonitor={onUpdateMonitor}
+              onDeleteMonitor={onDeleteMonitor}
+              onCheckMonitorNow={onCheckMonitorNow}
+              onPauseAllMonitors={onPauseAllMonitors}
+              onResumeAllMonitors={onResumeAllMonitors}
+              pendingProposals={pendingProposals}
+              lastMemoriesUsed={lastMemoriesUsed}
+              onApproveProposal={(id) => {
+                const prop = pendingProposals.find((p) => p.id === id);
+                if (!prop) return;
+                onAddOrUpdateMemory({
+                  key: prop.key,
+                  value: prop.value,
+                  category: prop.category,
                 });
-            }}
-            onDisconnectCompanion={() => companionRef.current?.disconnect()}
-            onDownloadCompanionScript={handleDownloadCompanion}
-            knowledgeDocs={knowledgeDocs}
-            knowledgeChunks={knowledgeChunks}
-            knowledgeUploading={knowledgeUploading}
-            knowledgeError={knowledgeError}
-            onUploadKnowledgeFile={onUploadKnowledgeFile}
-            onToggleKnowledgeDoc={onToggleKnowledgeDoc}
-            onDeleteKnowledgeDoc={onDeleteKnowledgeDoc}
-            integrations={integrations}
-            haConnected={haConnected}
-            haBaseUrl={haBaseUrl}
-            haEntities={haEntities}
-            haBusy={haBusy}
-            haError={haError}
-            onConnectHomeAssistant={onConnectHomeAssistant}
-            onRefreshHomeAssistant={onRefreshHomeAssistant}
-            onDisconnectHomeAssistant={onDisconnectHomeAssistant}
-            onToggleHomeAssistantEntity={onToggleHomeAssistantEntity}
-            pcHardwareTelemetry={pcHardwareTelemetry}
-            screenOcrSnapshot={screenOcrSnapshot}
-            agenticSteps={agenticSteps}
-            onCaptureScreenOcr={() =>
-              handleComputerActionSignal({ action: 'companion_screen_ocr' })
-            }
-            onRunQuickPcAction={(cmd) => void executeFallbackVoiceCommand(cmd)}
-          />
-        )}
-      </div>
-
-      {/* Grouped Studio Workspaces (Mounted when selected in the Obsidian Studio Rail) */}
-      {activeStudio !== 'core' && (
-        <div className="relative z-10 flex-1 p-4 sm:p-6 overflow-y-auto">
-          {activeStudio === 'dev' && (
-            <DevBugStudio
-              key={`dev_${studioNavSeq}`}
-              initialTab={devSubTab}
+                setPendingProposals((prev) => prev.filter((p) => p.id !== id));
+              }}
+              onDismissProposal={(id) =>
+                setPendingProposals((prev) => prev.filter((p) => p.id !== id))
+              }
+              onAddOrUpdateMemory={onAddOrUpdateMemory}
+              onDeleteMemory={onDeleteMemory}
+              onRequestClearAllMemories={() =>
+                setPendingConfirmation({
+                  id: `clear_mem_${Date.now()}`,
+                  toolName: 'memory_vault',
+                  title: 'Confirm Clear All Memories',
+                  description: `Permanently delete all ${state.memory.length} saved memories from your vault?`,
+                  target: 'All Personal Memories',
+                  actionType: 'clear_all_memories',
+                  args: {},
+                  riskLevel: 'high',
+                })
+              }
+              onRerunHistoryQuery={(q) => void startVoiceSession(q, !config.continuousMode)}
+              onDeleteHistoryItem={onDeleteHistoryItem}
+              knowledgeDocs={knowledgeDocs}
+              knowledgeChunks={knowledgeChunks}
+              knowledgeUploading={knowledgeUploading}
+              knowledgeError={knowledgeError}
+              onUploadKnowledgeFile={onUploadKnowledgeFile}
+              onToggleKnowledgeDoc={onToggleKnowledgeDoc}
+              onDeleteKnowledgeDoc={onDeleteKnowledgeDoc}
+              integrations={integrations}
+              haConnected={haConnected}
+              haBaseUrl={haBaseUrl}
+              haEntities={haEntities}
+              haBusy={haBusy}
+              haError={haError}
+              onConnectHomeAssistant={onConnectHomeAssistant}
+              onRefreshHomeAssistant={onRefreshHomeAssistant}
+              onDisconnectHomeAssistant={onDisconnectHomeAssistant}
+              onToggleHomeAssistantEntity={onToggleHomeAssistantEntity}
+              telemetry={telemetry}
+              companionBridge={companionBridgeState}
+              pcHardwareTelemetry={pcHardwareTelemetry}
+              screenOcrSnapshot={screenOcrSnapshot}
+              displayCaptureSupport={displayCaptureSupport}
+              screenCaptureProgress={screenCaptureProgress}
+              availableMonitors={availableMonitors}
+              openWindows={openWindows}
+              ocrOptions={ocrOptions}
+              onChangeOcrOptions={(patch) =>
+                setOcrOptions((prev) => ({ ...prev, ...patch }))
+              }
+              onRefreshOcrTargets={handleRefreshOcrTargets}
+              onCancelScreenOcr={handleCancelScreenOcr}
+              onCaptureScreenOcr={() =>
+                handleComputerActionSignal({ action: 'companion_screen_ocr' })
+              }
+              agenticSteps={agenticSteps}
+              desktopContext={desktopContext}
+              onToggleDesktopAwareness={handleToggleDesktopAwareness}
+              onConnectCompanion={handleConnectCompanion}
+              onDisconnectCompanion={() => companionRef.current?.disconnect(true)}
+              onStartCompanion={handleStartCompanion}
+              onDownloadCompanionScript={handleDownloadCompanion}
+              selectedFolderName={selectedFolderName}
+              folderEntries={folderEntries}
+              onSelectLocalFolder={() => {
+                void pickDirectoryHandle()
+                  .then(async (handle) => {
+                    dirHandleRef.current = handle;
+                    setSelectedFolderName(handle.name);
+                    const entries = await listAndSearchDirectory(handle);
+                    setFolderEntries(entries);
+                  })
+                  .catch((err) =>
+                    setErrorMessage(
+                      err instanceof Error ? err.message : 'Folder access denied.'
+                    )
+                  );
+              }}
+              onRequestCreateFolder={(folderName) =>
+                handleComputerActionSignal({
+                  action: 'create_local_folder',
+                  target: folderName,
+                })
+              }
+              onOpenLocalFile={() =>
+                handleComputerActionSignal({ action: 'open_local_file' })
+              }
+              onRequestScreenshot={() =>
+                handleComputerActionSignal({ action: 'capture_screenshot' })
+              }
+              onRefreshTelemetry={() =>
+                handleComputerActionSignal({ action: 'system_info' })
+              }
+              browserSnapshot={browserSnapshot}
+              onExecuteBrowserAction={onExecuteBrowserAction}
+              onAbortBrowserAction={onAbortBrowserAction}
+              getAuthHeaders={getAuthHeaders}
+              skills={skills}
               projects={projects}
               bugReports={bugReports}
-              companionBridge={companionBridgeState}
-              companionConnected={telemetry.companionConnected}
-              onSaveProject={onSaveProject}
-              onDeleteProject={onDeleteProject}
-              onSaveBugReport={onSaveBugReport}
-              onLogAction={(command, detail, status) =>
-                onRecordExecutionLog({
-                  command,
-                  intent: 'dev_bug_studio',
-                  source: devSubTab === 'bugfix' ? 'bugfix' : 'dev',
-                  status: status || 'COMPLETED',
-                  detail,
-                  verified: status !== 'FAILED',
-                })
-              }
-              getAuthHeaders={getAuthHeaders}
-            />
-          )}
-
-          {activeStudio === 'creative' && (
-            <CreationStudios
-              key={`creative_${studioNavSeq}`}
-              initialTab={creativeSubTab}
-              assets={creativeAssets}
-              companionBridge={companionBridgeState}
-              companionConnected={telemetry.companionConnected}
-              onSaveAsset={onSaveCreativeAsset}
-              onDeleteAsset={onDeleteCreativeAsset}
-              onLogAction={(command, detail) =>
-                onRecordExecutionLog({
-                  command,
-                  intent: 'creative_studio',
-                  source: 'creative',
-                  status: 'COMPLETED',
-                  detail,
-                  verified: true,
-                })
-              }
-              getAuthHeaders={getAuthHeaders}
-            />
-          )}
-
-          {activeStudio === 'skills' && (
-            <SkillsAgentHub
-              key={`skills_${studioNavSeq}`}
-              initialTab={skillsSubTab}
-              uid={user?.uid || null}
-              skills={skills}
-              agentRuns={agentRuns}
+              creativeAssets={creativeAssets}
+              contacts={contacts}
+              callLogs={callLogs}
               workflows={workflows}
+              agentRuns={agentRuns}
+              appIntegrations={appIntegrations}
+              appNotifications={appNotifications}
+              companionDevices={companionDevices}
+              deviceCommands={deviceCommands}
               onSaveSkill={onSaveSkill}
               onSaveSkillVersion={onSaveSkillVersion}
               onDeleteSkill={onDeleteSkill}
-              onSaveAgentRun={onSaveAgentRun}
-              onSaveWorkflow={onSaveWorkflow}
-              onDeleteWorkflow={onDeleteWorkflow}
-              onLogAction={(command, detail) =>
-                onRecordExecutionLog({
-                  command,
-                  intent: 'skills_agent_hub',
-                  source: 'skills',
-                  status: 'COMPLETED',
-                  detail,
-                  verified: true,
-                })
-              }
-              getAuthHeaders={getAuthHeaders}
-            />
-          )}
-
-          {activeStudio === 'personal' && (
-            <PersonalCallHub
-              key={`personal_${studioNavSeq}`}
-              initialTab={personalSubTab}
-              contacts={contacts}
-              callLogs={callLogs}
-              companionBridge={companionBridgeState}
-              companionConnected={telemetry.companionConnected}
+              onSaveProject={onSaveProject}
+              onDeleteProject={onDeleteProject}
+              onSaveBugReport={onSaveBugReport}
+              onSaveCreativeAsset={onSaveCreativeAsset}
+              onDeleteCreativeAsset={onDeleteCreativeAsset}
               onSaveContact={onSaveContact}
               onDeleteContact={onDeleteContact}
               onLogCall={onLogCall}
-              onLogAction={(command, detail) =>
-                onRecordExecutionLog({
-                  command,
-                  intent: 'personal_call_hub',
-                  source: 'workspace',
-                  status: 'COMPLETED',
-                  detail,
-                  verified: true,
-                })
-              }
+              onSaveWorkflow={onSaveWorkflow}
+              onDeleteWorkflow={onDeleteWorkflow}
+              onSaveAgentRun={onSaveAgentRun}
+              onSaveAppIntegration={onSaveAppIntegration}
+              onDeleteAppIntegration={onDeleteAppIntegration}
+              onSaveAppNotification={onSaveAppNotification}
+              onUpdateAppNotificationStatus={onUpdateAppNotificationStatus}
+              onDeleteAppNotification={onDeleteAppNotification}
+              onSaveCompanionDevice={onSaveCompanionDevice}
+              onQueueDeviceCommand={onQueueDeviceCommand}
+              onUpdateDeviceCommandStatus={onUpdateDeviceCommandStatus}
+              onRecordExecutionLog={onRecordExecutionLog}
+              onRequestConfirmedSend={(action) => setPendingConfirmation(action)}
+              llmProviders={llmProviders}
+              routingConfig={routingConfig}
+              onRefreshLlmStatus={(forceLive) => fetchLlmStatus(Boolean(forceLive))}
+              onConnectProvider={handleConnectProvider}
+              onDisconnectProvider={handleDisconnectProvider}
+              onTestProvider={handleTestProvider}
+              onSelectProviderModel={handleSelectProviderModel}
+              onUpdateRoutingConfig={handleUpdateRoutingConfig}
+              activeModeId={activeModeId}
+              operatingModes={operatingModes}
+              hybridProviders={hybridProviders}
+              azSkills={azSkills}
+              agents32={agents32}
+              corePlugins={corePlugins}
+              diagnosticsReport={diagnosticsReport}
+              onSwitchOperatingMode={handleSwitchOperatingMode}
+              onRefreshHybridProviders={handleRefreshHybridProviders}
+              onToggleHybridProvider={handleToggleHybridProvider}
+              onTestHybridProvider={handleTestHybridProvider}
+              onSelectHybridProviderModel={handleSelectHybridProviderModel}
+              onRouteHybridPrompt={handleRouteHybridPrompt}
+              onToggleCorePlugin={handleToggleCorePlugin}
+              onRefreshCoreOverview={() => fetchCoreOverview(telemetry.companionConnected)}
             />
           )}
 
-          {activeStudio === 'system' && (
-            <SecurityAuditHub
-              executionLogs={executionLogs}
-              bugReports={bugReports}
-              agentRuns={agentRuns}
-              creativeAssets={creativeAssets}
-              awareness={desktopContext}
-              hardwareTelemetry={pcHardwareTelemetry}
-              companionConnected={telemetry.companionConnected}
-              onToggleAwareness={handleToggleDesktopAwareness}
-              onRefreshTelemetry={() => handleComputerActionSignal({ action: 'system_info' })}
-            />
+          {/* Optional Quick Legacy Side Panels Drawer (toggled from Top Bar) */}
+          {showLegacySidePanels && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
+              <JarvisSidePanels
+                side="left"
+                activeLeftTab={activeLeftTab}
+                activeRightTab={activeRightTab}
+                onSelectLeftTab={setActiveLeftTab}
+                onSelectRightTab={setActiveRightTab}
+                onClosePanel={() => setShowLegacySidePanels(false)}
+                user={user}
+                authLoading={authLoading}
+                cloudError={cloudError}
+                onSignIn={onSignIn}
+                onSignOut={onSignOut}
+                state={state}
+                config={config}
+                onUpdateConfig={onUpdateConfig}
+                onOpenBackupModal={() => setIsBackupModalOpen(true)}
+                onAddTask={onAddTask}
+                onToggleTask={onToggleTask}
+                onDeleteTask={onDeleteTask}
+                schedules={schedules}
+                executionLogs={executionLogs}
+                quotaStatus={quotaStatus}
+                notificationPermission={notificationPermission}
+                onRequestNotificationPermission={onRequestNotificationPermission}
+                onCreateSchedule={onCreateSchedule}
+                onUpdateSchedule={onUpdateSchedule}
+                onDeleteSchedule={onDeleteSchedule}
+                onClearExecutionLogs={onClearExecutionLogs}
+                monitorTopics={monitorTopics}
+                monitorUpdates={monitorUpdates}
+                onCreateMonitor={onCreateMonitor}
+                onUpdateMonitor={onUpdateMonitor}
+                onDeleteMonitor={onDeleteMonitor}
+                onCheckMonitorNow={onCheckMonitorNow}
+                onPauseAllMonitors={onPauseAllMonitors}
+                onResumeAllMonitors={onResumeAllMonitors}
+                desktopContext={desktopContext}
+                onToggleDesktopAwareness={handleToggleDesktopAwareness}
+                onTriggerLocalIncomingCall={(callerName) =>
+                  onTriggerLocalIncomingCall(callerName)
+                }
+                pendingProposals={pendingProposals}
+                lastMemoriesUsed={lastMemoriesUsed}
+                onApproveProposal={(id) => {
+                  const prop = pendingProposals.find((p) => p.id === id);
+                  if (!prop) return;
+                  onAddOrUpdateMemory({
+                    key: prop.key,
+                    value: prop.value,
+                    category: prop.category,
+                  });
+                  setPendingProposals((prev) => prev.filter((p) => p.id !== id));
+                }}
+                onDismissProposal={(id) =>
+                  setPendingProposals((prev) => prev.filter((p) => p.id !== id))
+                }
+                onAddOrUpdateMemory={onAddOrUpdateMemory}
+                onDeleteMemory={onDeleteMemory}
+                onRequestClearAllMemories={() =>
+                  setPendingConfirmation({
+                    id: `clear_mem_${Date.now()}`,
+                    toolName: 'memory_vault',
+                    title: 'Confirm Clear All Memories',
+                    description: `Permanently delete all ${state.memory.length} saved memories from your vault?`,
+                    target: 'All Personal Memories',
+                    actionType: 'clear_all_memories',
+                    args: {},
+                    riskLevel: 'high',
+                  })
+                }
+                onRerunHistoryQuery={(q) => void startVoiceSession(q, !config.continuousMode)}
+                onDeleteHistoryItem={onDeleteHistoryItem}
+                onUpdateEnvironment={onUpdateEnvironment}
+                telemetry={telemetry}
+                micPrivacyStatus={micPrivacyStatus}
+                voiceStatusDetail={voiceStatusDetail}
+                isLiveConnected={isLiveConnected}
+                onTestAgentVoice={handleTestAgentVoice}
+                isTestingVoice={isTestingVoice}
+                selectedFolderName={selectedFolderName}
+                folderEntries={folderEntries}
+                onRequestScreenshot={() =>
+                  handleComputerActionSignal({ action: 'capture_screenshot' })
+                }
+                onOpenLocalFile={() =>
+                  handleComputerActionSignal({ action: 'open_local_file' })
+                }
+                onSelectLocalFolder={() => {
+                  void pickDirectoryHandle()
+                    .then(async (handle) => {
+                      dirHandleRef.current = handle;
+                      setSelectedFolderName(handle.name);
+                      const entries = await listAndSearchDirectory(handle);
+                      setFolderEntries(entries);
+                    })
+                    .catch((err) =>
+                      setErrorMessage(
+                        err instanceof Error ? err.message : 'Folder access denied.'
+                      )
+                    );
+                }}
+                onRequestCreateFolder={(folderName) =>
+                  handleComputerActionSignal({
+                    action: 'create_local_folder',
+                    target: folderName,
+                  })
+                }
+                onConnectCompanion={handleConnectCompanion}
+                onDisconnectCompanion={() => companionRef.current?.disconnect(true)}
+                onStartCompanion={handleStartCompanion}
+                onDownloadCompanionScript={handleDownloadCompanion}
+                knowledgeDocs={knowledgeDocs}
+                knowledgeChunks={knowledgeChunks}
+                knowledgeUploading={knowledgeUploading}
+                knowledgeError={knowledgeError}
+                onUploadKnowledgeFile={onUploadKnowledgeFile}
+                onToggleKnowledgeDoc={onToggleKnowledgeDoc}
+                onDeleteKnowledgeDoc={onDeleteKnowledgeDoc}
+                integrations={integrations}
+                haConnected={haConnected}
+                haBaseUrl={haBaseUrl}
+                haEntities={haEntities}
+                haBusy={haBusy}
+                haError={haError}
+                onConnectHomeAssistant={onConnectHomeAssistant}
+                onRefreshHomeAssistant={onRefreshHomeAssistant}
+                onDisconnectHomeAssistant={onDisconnectHomeAssistant}
+                onToggleHomeAssistantEntity={onToggleHomeAssistantEntity}
+                pcHardwareTelemetry={pcHardwareTelemetry}
+                screenOcrSnapshot={screenOcrSnapshot}
+                displayCaptureSupport={displayCaptureSupport}
+                screenCaptureProgress={screenCaptureProgress}
+                availableMonitors={availableMonitors}
+                openWindows={openWindows}
+                ocrOptions={ocrOptions}
+                onChangeOcrOptions={(patch) =>
+                  setOcrOptions((prev) => ({ ...prev, ...patch }))
+                }
+                onRefreshOcrTargets={handleRefreshOcrTargets}
+                onCancelScreenOcr={handleCancelScreenOcr}
+                agenticSteps={agenticSteps}
+                onCaptureScreenOcr={() =>
+                  handleComputerActionSignal({ action: 'companion_screen_ocr' })
+                }
+                onRunQuickPcAction={(cmd) => void executeFallbackVoiceCommand(cmd)}
+              />
+
+              <JarvisSidePanels
+                side="right"
+                activeLeftTab={activeLeftTab}
+                activeRightTab={activeRightTab}
+                onSelectLeftTab={setActiveLeftTab}
+                onSelectRightTab={setActiveRightTab}
+                onClosePanel={() => setShowLegacySidePanels(false)}
+                user={user}
+                authLoading={authLoading}
+                cloudError={cloudError}
+                onSignIn={onSignIn}
+                onSignOut={onSignOut}
+                state={state}
+                config={config}
+                onUpdateConfig={onUpdateConfig}
+                onOpenBackupModal={() => setIsBackupModalOpen(true)}
+                onAddTask={onAddTask}
+                onToggleTask={onToggleTask}
+                onDeleteTask={onDeleteTask}
+                schedules={schedules}
+                executionLogs={executionLogs}
+                quotaStatus={quotaStatus}
+                notificationPermission={notificationPermission}
+                onRequestNotificationPermission={onRequestNotificationPermission}
+                onCreateSchedule={onCreateSchedule}
+                onUpdateSchedule={onUpdateSchedule}
+                onDeleteSchedule={onDeleteSchedule}
+                onClearExecutionLogs={onClearExecutionLogs}
+                monitorTopics={monitorTopics}
+                monitorUpdates={monitorUpdates}
+                onCreateMonitor={onCreateMonitor}
+                onUpdateMonitor={onUpdateMonitor}
+                onDeleteMonitor={onDeleteMonitor}
+                onCheckMonitorNow={onCheckMonitorNow}
+                onPauseAllMonitors={onPauseAllMonitors}
+                onResumeAllMonitors={onResumeAllMonitors}
+                desktopContext={desktopContext}
+                onToggleDesktopAwareness={handleToggleDesktopAwareness}
+                onTriggerLocalIncomingCall={(callerName) =>
+                  onTriggerLocalIncomingCall(callerName)
+                }
+                pendingProposals={pendingProposals}
+                lastMemoriesUsed={lastMemoriesUsed}
+                onApproveProposal={(id) => {
+                  const prop = pendingProposals.find((p) => p.id === id);
+                  if (!prop) return;
+                  onAddOrUpdateMemory({
+                    key: prop.key,
+                    value: prop.value,
+                    category: prop.category,
+                  });
+                  setPendingProposals((prev) => prev.filter((p) => p.id !== id));
+                }}
+                onDismissProposal={(id) =>
+                  setPendingProposals((prev) => prev.filter((p) => p.id !== id))
+                }
+                onAddOrUpdateMemory={onAddOrUpdateMemory}
+                onDeleteMemory={onDeleteMemory}
+                onRequestClearAllMemories={() =>
+                  setPendingConfirmation({
+                    id: `clear_mem_${Date.now()}`,
+                    toolName: 'memory_vault',
+                    title: 'Confirm Clear All Memories',
+                    description: `Permanently delete all ${state.memory.length} saved memories from your vault?`,
+                    target: 'All Personal Memories',
+                    actionType: 'clear_all_memories',
+                    args: {},
+                    riskLevel: 'high',
+                  })
+                }
+                onRerunHistoryQuery={(q) => void startVoiceSession(q, !config.continuousMode)}
+                onDeleteHistoryItem={onDeleteHistoryItem}
+                onUpdateEnvironment={onUpdateEnvironment}
+                telemetry={telemetry}
+                micPrivacyStatus={micPrivacyStatus}
+                voiceStatusDetail={voiceStatusDetail}
+                isLiveConnected={isLiveConnected}
+                onTestAgentVoice={handleTestAgentVoice}
+                isTestingVoice={isTestingVoice}
+                selectedFolderName={selectedFolderName}
+                folderEntries={folderEntries}
+                onRequestScreenshot={() =>
+                  handleComputerActionSignal({ action: 'capture_screenshot' })
+                }
+                onOpenLocalFile={() =>
+                  handleComputerActionSignal({ action: 'open_local_file' })
+                }
+                onSelectLocalFolder={() => {
+                  void pickDirectoryHandle()
+                    .then(async (handle) => {
+                      dirHandleRef.current = handle;
+                      setSelectedFolderName(handle.name);
+                      const entries = await listAndSearchDirectory(handle);
+                      setFolderEntries(entries);
+                    })
+                    .catch((err) =>
+                      setErrorMessage(
+                        err instanceof Error ? err.message : 'Folder access denied.'
+                      )
+                    );
+                }}
+                onRequestCreateFolder={(folderName) =>
+                  handleComputerActionSignal({
+                    action: 'create_local_folder',
+                    target: folderName,
+                  })
+                }
+                onConnectCompanion={handleConnectCompanion}
+                onDisconnectCompanion={() => companionRef.current?.disconnect(true)}
+                onStartCompanion={handleStartCompanion}
+                onDownloadCompanionScript={handleDownloadCompanion}
+                knowledgeDocs={knowledgeDocs}
+                knowledgeChunks={knowledgeChunks}
+                knowledgeUploading={knowledgeUploading}
+                knowledgeError={knowledgeError}
+                onUploadKnowledgeFile={onUploadKnowledgeFile}
+                onToggleKnowledgeDoc={onToggleKnowledgeDoc}
+                onDeleteKnowledgeDoc={onDeleteKnowledgeDoc}
+                integrations={integrations}
+                haConnected={haConnected}
+                haBaseUrl={haBaseUrl}
+                haEntities={haEntities}
+                haBusy={haBusy}
+                haError={haError}
+                onConnectHomeAssistant={onConnectHomeAssistant}
+                onRefreshHomeAssistant={onRefreshHomeAssistant}
+                onDisconnectHomeAssistant={onDisconnectHomeAssistant}
+                onToggleHomeAssistantEntity={onToggleHomeAssistantEntity}
+                pcHardwareTelemetry={pcHardwareTelemetry}
+                screenOcrSnapshot={screenOcrSnapshot}
+                displayCaptureSupport={displayCaptureSupport}
+                screenCaptureProgress={screenCaptureProgress}
+                availableMonitors={availableMonitors}
+                openWindows={openWindows}
+                ocrOptions={ocrOptions}
+                onChangeOcrOptions={(patch) =>
+                  setOcrOptions((prev) => ({ ...prev, ...patch }))
+                }
+                onRefreshOcrTargets={handleRefreshOcrTargets}
+                onCancelScreenOcr={handleCancelScreenOcr}
+                agenticSteps={agenticSteps}
+                onCaptureScreenOcr={() =>
+                  handleComputerActionSignal({ action: 'companion_screen_ocr' })
+                }
+                onRunQuickPcAction={(cmd) => void executeFallbackVoiceCommand(cmd)}
+              />
+            </div>
           )}
         </div>
-      )}
 
-      {/* Bottom Compact Quick Navigation & Drawer Controls */}
-      <div className="relative z-20 px-4 sm:px-6 py-2.5 border-t border-cyan-500/15 bg-[#060c18]/92 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              { tab: 'tasks', label: `Tasks (${state.tasks.filter((t) => !t.completed).length})` },
-              { tab: 'alarms', label: `Alarms (${activeSchedulesCount})` },
-              { tab: 'monitors', label: `Monitors (${activeMonitorsCount})` },
-              { tab: 'knowledge', label: `Knowledge (${knowledgeDocs.length})` },
-              { tab: 'smarthome', label: `Smart Home${haConnected ? ` (${haEntities.length})` : ''}` },
-              { tab: 'memory', label: `Memory (${state.memory.length})` },
-              { tab: 'history', label: `History (${state.searchHistory.length})` },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.tab}
-              type="button"
-              onClick={() => {
-                setCinematicMode(false);
-                setShowLeftPanel(true);
-                setActiveLeftTab(item.tab);
-              }}
-              className={`px-3 py-1 rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                !cinematicMode && showLeftPanel && activeLeftTab === item.tab
-                  ? 'bg-cyan-500/20 text-cyan-200'
-                  : 'text-slate-400 hover:text-slate-100'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              setCinematicMode(false);
-              setShowRightPanel(true);
-              setActiveRightTab('system');
-            }}
-            className={`px-3 py-1 rounded-md transition-colors whitespace-nowrap shrink-0 ${
-              !cinematicMode && showRightPanel && activeRightTab === 'system'
-                ? 'bg-cyan-500/20 text-cyan-200'
-                : 'text-slate-400 hover:text-slate-100'
-            }`}
-          >
-            System Status
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setCinematicMode(false);
-              setShowRightPanel(true);
-              setActiveRightTab('pcvision');
-            }}
-            className={`px-3 py-1 rounded-md transition-colors whitespace-nowrap shrink-0 ${
-              !cinematicMode && showRightPanel && activeRightTab === 'pcvision'
-                ? 'bg-cyan-500/20 text-cyan-200'
-                : 'text-slate-400 hover:text-slate-100'
-            }`}
-          >
-            PC &amp; Vision
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setCinematicMode(false);
-              setShowRightPanel(true);
-              setActiveRightTab('settings');
-            }}
-            className={`px-3 py-1 rounded-md transition-colors whitespace-nowrap shrink-0 ${
-              !cinematicMode && showRightPanel && activeRightTab === 'settings'
-                ? 'bg-cyan-500/20 text-cyan-200'
-                : 'text-slate-400 hover:text-slate-100'
-            }`}
-          >
-            Settings ({config.aiMode})
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsBackupModalOpen(true)}
-            className="inline-flex items-center gap-1 px-3 py-1 rounded-md text-slate-400 hover:text-slate-100 whitespace-nowrap shrink-0"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Backup</span>
-          </button>
-        </div>
+        {/* Persistent Bottom Voice Action & Command Bar */}
+        <CommandVoiceBar
+          coreState={effectiveCoreState}
+          isLiveConnected={isLiveConnected}
+          isFallbackRecording={isFallbackRecording}
+          isMuted={isMuted}
+          needsUserGesture={needsUserGesture}
+          weatherCard={weatherCard}
+          commandInput={commandInput}
+          onChangeCommandInput={setCommandInput}
+          onSubmitCommand={(cmd) => void executeFallbackVoiceCommand(cmd)}
+          onTalkClick={() => {
+            if (isFallbackRecording) {
+              handleFinishFallbackRecording();
+            } else if (isLiveConnected) {
+              setIsMuted((prev) => !prev);
+            } else if (needsUserGesture) {
+              handleEnableAutoVoice();
+            } else {
+              handleWakeNow();
+            }
+          }}
+          onStopSpeaking={() => {
+            stopAllSpeaking();
+            setActionNotice('Speech stopped.');
+          }}
+          onRunExecutiveBriefing={() =>
+            void executeFallbackVoiceCommand(
+              'Give me a crisp spoken executive briefing covering my open high-priority tasks, active timers, stored memory context, and system status.'
+            )
+          }
+          onRequestWeather={() => void executeFallbackVoiceCommand('weather update')}
+        />
       </div>
+
+      <CommandSearchModal
+        isOpen={commandSearchOpen}
+        onClose={() => setCommandSearchOpen(false)}
+        tasks={state.tasks}
+        memories={state.memory}
+        messages={messages}
+        knowledgeDocs={knowledgeDocs}
+        onSelectSection={setActiveCommandSection}
+        onRunCommand={(cmd) => void executeFallbackVoiceCommand(cmd)}
+      />
 
       <SessionBackupModal
         isOpen={isBackupModalOpen}

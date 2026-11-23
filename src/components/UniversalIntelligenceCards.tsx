@@ -8,11 +8,16 @@ import {
 } from '@vis.gl/react-google-maps';
 import {
   Activity,
+  AlertTriangle,
+  Check,
   CloudSun,
   Compass,
+  Copy,
   Cpu,
+  Download,
   ExternalLink,
   Eye,
+  HardDrive,
   Home,
   Loader2,
   MapPin,
@@ -24,16 +29,27 @@ import {
   RefreshCw,
   ShieldCheck,
   Sparkles,
+  Square,
+  Terminal,
   Unplug,
 } from 'lucide-react';
 import type {
   AgenticStepItem,
+  CompanionConnectionStatus,
   ConnectedIntegrationItem,
+  DisplayCaptureSupportStatus,
   HardwareTelemetry,
   HomeAssistantEntity,
   MapsPlaceItem,
   MapsRouteSummary,
+  MonitorDisplayInfo,
   NewsBriefingItem,
+  OcrCaptureOptions,
+  OcrLanguageSelection,
+  OcrPreprocessMode,
+  OcrProviderStatusLabel,
+  OcrTargetMode,
+  ScreenCaptureProgressState,
   ScreenOcrSnapshot,
   SourceCredibilityTier,
   WeatherBriefing,
@@ -559,32 +575,430 @@ export const HomeAssistantControlCard: React.FC<{
   );
 };
 
+export function resolveOcrProviderStatus(
+  companionState: CompanionConnectionStatus,
+  companionConnected: boolean,
+  captureProgress?: ScreenCaptureProgressState | null
+): OcrProviderStatusLabel {
+  if (captureProgress?.providerStatus) {
+    return captureProgress.providerStatus;
+  }
+  if (captureProgress) {
+    if (captureProgress.phase === 'checking_companion') return 'Connecting';
+    if (captureProgress.phase === 'awaiting_approval') {
+      return companionConnected ? 'Authenticated' : 'Companion Offline';
+    }
+    if (captureProgress.phase === 'capturing') return 'Capturing';
+    if (captureProgress.phase === 'running_ocr') return 'Processing OCR';
+    if (captureProgress.phase === 'completed') return 'Completed';
+    if (captureProgress.phase === 'error') return 'Failed';
+  }
+  if (companionState === 'connecting') return 'Connecting';
+  if (companionState === 'error') return 'Failed';
+  if (companionConnected || companionState === 'online') return 'Authenticated';
+  return 'Companion Offline';
+}
+
 export const PcVisionAuditCard: React.FC<{
   hardware: HardwareTelemetry | null;
   screenSnapshot: ScreenOcrSnapshot | null;
   steps: AgenticStepItem[];
   onCaptureAndInspect?: () => void;
-}> = ({ hardware, screenSnapshot, steps, onCaptureAndInspect }) => {
+  onCancelCapture?: () => void;
+  onRefreshTargets?: () => void;
+  companionState?: CompanionConnectionStatus;
+  companionConnected?: boolean;
+  pythonAgentConnected?: boolean;
+  companionDeviceId?: string;
+  companionDiagnostic?: string;
+  displayCaptureSupport?: DisplayCaptureSupportStatus;
+  captureProgress?: ScreenCaptureProgressState | null;
+  availableMonitors?: MonitorDisplayInfo[];
+  openWindows?: Array<{ title: string; hwnd?: number }>;
+  ocrOptions?: OcrCaptureOptions;
+  onChangeOcrOptions?: (patch: Partial<OcrCaptureOptions>) => void;
+  onStartCompanion?: () => void;
+  onConnectCompanion?: () => void;
+}> = ({
+  hardware,
+  screenSnapshot,
+  steps,
+  onCaptureAndInspect,
+  onCancelCapture,
+  onRefreshTargets,
+  companionState = 'offline',
+  companionConnected = false,
+  pythonAgentConnected = false,
+  companionDeviceId,
+  companionDiagnostic,
+  displayCaptureSupport,
+  captureProgress,
+  availableMonitors = [],
+  openWindows = [],
+  ocrOptions,
+  onChangeOcrOptions,
+  onStartCompanion,
+  onConnectCompanion,
+}) => {
+  const [showStartGuide, setShowStartGuide] = useState(false);
+  const [copiedCmd, setCopiedCmd] = useState(false);
+  const [copiedOcr, setCopiedOcr] = useState(false);
+
+  const isBusy =
+    captureProgress?.phase === 'checking_companion' ||
+    captureProgress?.phase === 'capturing' ||
+    captureProgress?.phase === 'running_ocr';
+
+  const providerLabel = resolveOcrProviderStatus(
+    companionState,
+    companionConnected,
+    captureProgress
+  );
+
+  const badgeToneClass =
+    providerLabel === 'Completed' || providerLabel === 'Authenticated'
+      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+      : providerLabel === 'Failed'
+      ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+      : providerLabel === 'Connecting' ||
+        providerLabel === 'Capturing' ||
+        providerLabel === 'Processing OCR'
+      ? 'border-sky-500/40 bg-sky-500/15 text-sky-200'
+      : 'border-slate-700 bg-slate-950 text-slate-400';
+
+  const handleCopyCommand = () => {
+    void navigator.clipboard?.writeText('node jarvis-companion.mjs').then(() => {
+      setCopiedCmd(true);
+      window.setTimeout(() => setCopiedCmd(false), 1800);
+    });
+  };
+
+  const handleCopyOcrText = () => {
+    if (!screenSnapshot?.ocrText) return;
+    void navigator.clipboard?.writeText(screenSnapshot.ocrText).then(() => {
+      setCopiedOcr(true);
+      window.setTimeout(() => setCopiedOcr(false), 1800);
+    });
+  };
+
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-950/90 p-3.5 text-slate-200 space-y-3">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Monitor className="w-4 h-4 text-sky-400" />
           <span className="text-xs font-semibold uppercase tracking-wider">
-            Windows Agent & Screen Vision
+            Windows Agent &amp; Screen Vision
           </span>
         </div>
-        {onCaptureAndInspect && (
-          <button
-            type="button"
-            onClick={onCaptureAndInspect}
-            className="inline-flex items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-2.5 py-1 text-[11px] font-medium text-sky-200 whitespace-nowrap"
-          >
-            <Eye className="w-3 h-3" />
-            <span>Capture Screen OCR</span>
-          </button>
+        <div className="flex items-center gap-1.5">
+          {isBusy && onCancelCapture && (
+            <button
+              type="button"
+              onClick={onCancelCapture}
+              className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/15 hover:bg-rose-500/25 px-2 py-1 text-[11px] font-medium text-rose-200 whitespace-nowrap"
+            >
+              <Square className="w-3 h-3" />
+              <span>Cancel</span>
+            </button>
+          )}
+          {onCaptureAndInspect && (
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={onCaptureAndInspect}
+              className="inline-flex items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-50 px-2.5 py-1 text-[11px] font-medium text-sky-200 whitespace-nowrap"
+            >
+              {isBusy ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <Eye className="w-3 h-3" />
+              )}
+              <span>{isBusy ? providerLabel : 'Capture Screen OCR'}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Browser Permissions Policy Notice */}
+      {displayCaptureSupport?.policyBlocked && (
+        <div className="rounded-lg border border-amber-500/35 bg-amber-950/35 p-2.5 space-y-1.5 text-[11px]">
+          <div className="flex items-center gap-1.5 font-semibold text-amber-200">
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span>Preview Display-Capture Policy Detected</span>
+          </div>
+          <p className="text-slate-300 leading-relaxed">
+            {displayCaptureSupport.reason}
+          </p>
+          <div className="text-[10px] font-mono text-amber-200/80">
+            Primary Provider: Windows Desktop Companion (jarvis-companion.mjs + RapidOCR)
+          </div>
+        </div>
+      )}
+
+      {/* Companion Readiness & Start / Connect Controls */}
+      <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 space-y-2 text-[11px]">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-slate-400 font-medium">Native OCR Provider</span>
+          <span className={`font-mono text-[10px] px-1.5 py-0.5 rounded border ${badgeToneClass}`}>
+            {providerLabel}
+          </span>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-slate-400">
+          <span className="truncate">
+            {companionDeviceId ? `Device: ${companionDeviceId}` : 'Device: Unpaired'}
+          </span>
+          <span className={pythonAgentConnected ? 'text-emerald-300' : 'text-slate-500'}>
+            {companionConnected
+              ? pythonAgentConnected
+                ? 'Python RapidOCR Ready'
+                : 'Python OCR Offline'
+              : 'Socket Offline'}
+          </span>
+        </div>
+
+        {!companionConnected && companionDiagnostic && (
+          <div className="text-[10px] font-mono text-slate-300 leading-relaxed">
+            {companionDiagnostic}
+          </div>
+        )}
+
+        {(!companionConnected || !pythonAgentConnected) && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                setShowStartGuide((prev) => !prev);
+                onStartCompanion?.();
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 text-[11px] font-medium whitespace-nowrap"
+            >
+              <Terminal className="w-3 h-3 text-cyan-300" />
+              <span>Start Companion</span>
+            </button>
+            {onConnectCompanion && (
+              <button
+                type="button"
+                disabled={companionState === 'connecting'}
+                onClick={onConnectCompanion}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white text-[11px] font-medium whitespace-nowrap"
+              >
+                <PlugZap className="w-3 h-3" />
+                <span>
+                  {companionState === 'connecting' ? 'Connecting...' : 'Connect Companion'}
+                </span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {showStartGuide && (
+          <div className="mt-1.5 rounded-md border border-slate-700/80 bg-slate-950/90 p-2 space-y-1.5 text-[10px]">
+            <div className="text-slate-200 font-medium">
+              Launch local Windows Companion (ports 4849 &amp; 4850):
+            </div>
+            <div className="flex items-center justify-between gap-1.5 rounded bg-slate-900 border border-slate-800 px-2 py-1 font-mono text-cyan-200">
+              <span className="truncate">node jarvis-companion.mjs</span>
+              <button
+                type="button"
+                onClick={handleCopyCommand}
+                className="inline-flex items-center gap-1 text-[10px] text-slate-300 hover:text-white shrink-0"
+              >
+                {copiedCmd ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                <span>{copiedCmd ? 'Copied' : 'Copy'}</span>
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <a
+                href="/api/companion/bundle/start-companion.bat"
+                download="start-companion.bat"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-cyan-200"
+              >
+                <Download className="w-3 h-3" />
+                <span>start-companion.bat</span>
+              </a>
+              <a
+                href="/api/companion/bundle/jarvis-companion.mjs"
+                download="jarvis-companion.mjs"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200"
+              >
+                <Download className="w-3 h-3" />
+                <span>jarvis-companion.mjs</span>
+              </a>
+              <a
+                href="/api/companion/bundle/jarvis_windows_agent.py"
+                download="jarvis_windows_agent.py"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200"
+              >
+                <Download className="w-3 h-3" />
+                <span>jarvis_windows_agent.py</span>
+              </a>
+            </div>
+          </div>
         )}
       </div>
+
+      {/* Native OCR Capture Controls: Monitor/Window Target, EN+BN, Preprocessing & Retention */}
+      {ocrOptions && onChangeOcrOptions && (
+        <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 space-y-2 text-[11px]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-slate-400 font-medium">OCR Capture Configuration</span>
+            {onRefreshTargets && companionConnected && (
+              <button
+                type="button"
+                onClick={onRefreshTargets}
+                className="inline-flex items-center gap-1 text-[10px] text-cyan-300 hover:text-cyan-200"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>Refresh Targets</span>
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <select
+              aria-label="OCR capture target mode"
+              value={ocrOptions.targetMode || 'primary'}
+              onChange={(e) =>
+                onChangeOcrOptions({ targetMode: e.target.value as OcrTargetMode })
+              }
+              className="bg-slate-950 border border-slate-700/80 rounded px-2 py-1 text-[11px] text-slate-100"
+            >
+              <option value="primary">Primary Display</option>
+              <option value="all_monitors">All Monitors</option>
+              <option value="monitor">Specific Monitor</option>
+              <option value="active_window">Active Window</option>
+              <option value="window">Select Window</option>
+            </select>
+
+            <select
+              aria-label="OCR language"
+              value={ocrOptions.language || 'en+bn'}
+              onChange={(e) =>
+                onChangeOcrOptions({ language: e.target.value as OcrLanguageSelection })
+              }
+              className="bg-slate-950 border border-slate-700/80 rounded px-2 py-1 text-[11px] text-slate-100"
+            >
+              <option value="en+bn">English + Bengali</option>
+              <option value="en">English Only</option>
+              <option value="bn">Bengali (Tesseract)</option>
+            </select>
+
+            <select
+              aria-label="OCR image preprocessing"
+              value={ocrOptions.preprocess || 'auto'}
+              onChange={(e) =>
+                onChangeOcrOptions({ preprocess: e.target.value as OcrPreprocessMode })
+              }
+              className="bg-slate-950 border border-slate-700/80 rounded px-2 py-1 text-[11px] text-slate-100"
+            >
+              <option value="auto">Preprocess: Auto</option>
+              <option value="high_contrast">Preprocess: High Contrast</option>
+              <option value="none">Preprocess: Raw</option>
+            </select>
+
+            <select
+              aria-label="Screenshot retention policy"
+              value={String(ocrOptions.retentionSeconds ?? 0)}
+              onChange={(e) =>
+                onChangeOcrOptions({ retentionSeconds: Number(e.target.value) })
+              }
+              className="bg-slate-950 border border-slate-700/80 rounded px-2 py-1 text-[11px] text-slate-100"
+            >
+              <option value="0">Delete Immediately After OCR</option>
+              <option value="60">Auto-Delete After 60s</option>
+              <option value="300">Auto-Delete After 5m</option>
+            </select>
+          </div>
+
+          {ocrOptions.targetMode === 'monitor' && (
+            <select
+              aria-label="Monitor display selector"
+              value={String(ocrOptions.monitorIndex ?? 1)}
+              onChange={(e) =>
+                onChangeOcrOptions({ monitorIndex: Number(e.target.value) })
+              }
+              className="w-full bg-slate-950 border border-slate-700/80 rounded px-2 py-1 text-[11px] text-slate-100"
+            >
+              {availableMonitors.length > 0 ? (
+                availableMonitors.map((m) => (
+                  <option key={m.index} value={String(m.index)}>
+                    {m.label} ({m.width}x{m.height})
+                  </option>
+                ))
+              ) : (
+                <option value="1">Display 1 (Primary)</option>
+              )}
+            </select>
+          )}
+
+          {ocrOptions.targetMode === 'window' && (
+            <select
+              aria-label="Target window selector"
+              value={ocrOptions.windowTitle || ''}
+              onChange={(e) => {
+                const match = openWindows.find((w) => w.title === e.target.value);
+                onChangeOcrOptions({
+                  windowTitle: e.target.value,
+                  hwnd: match?.hwnd,
+                });
+              }}
+              className="w-full bg-slate-950 border border-slate-700/80 rounded px-2 py-1 text-[11px] text-slate-100"
+            >
+              <option value="">Active Foreground Window</option>
+              {openWindows.map((w, idx) => (
+                <option key={`${w.title}_${idx}`} value={w.title}>
+                  {w.title}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <label className="flex items-center gap-2 text-[10px] text-slate-400 cursor-pointer pt-0.5">
+            <input
+              type="checkbox"
+              checked={Boolean(ocrOptions.allowExternalVision)}
+              onChange={(e) =>
+                onChangeOcrOptions({ allowExternalVision: e.target.checked })
+              }
+              className="accent-cyan-400"
+            />
+            <span>
+              Allow optional cloud vision summary (off by default — keeps screenshots 100% local)
+            </span>
+          </label>
+        </div>
+      )}
+
+      {/* Live Capture Status & OCR Progress */}
+      {captureProgress && captureProgress.phase !== 'idle' && (
+        <div
+          className={`rounded-lg border p-2.5 text-[11px] space-y-1 ${
+            captureProgress.phase === 'error'
+              ? 'border-rose-500/40 bg-rose-950/35 text-rose-200'
+              : captureProgress.phase === 'completed'
+              ? 'border-emerald-500/35 bg-emerald-950/30 text-emerald-200'
+              : 'border-sky-500/35 bg-sky-950/30 text-sky-200'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 font-medium">
+            <span className="inline-flex items-center gap-1.5">
+              {isBusy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              ) : captureProgress.phase === 'completed' ? (
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              ) : (
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span className="uppercase font-mono text-[10px]">{providerLabel}</span>
+            </span>
+            {captureProgress.ocrEngine && (
+              <span className="text-[10px] font-mono opacity-80">{captureProgress.ocrEngine}</span>
+            )}
+          </div>
+          <div className="leading-relaxed">{captureProgress.error || captureProgress.message}</div>
+        </div>
+      )}
 
       {hardware && (
         <div className="grid grid-cols-3 gap-2 text-xs">
@@ -608,11 +1022,15 @@ export const PcVisionAuditCard: React.FC<{
           </div>
           <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2">
             <div className="flex items-center gap-1 text-[10px] uppercase text-slate-400">
-              <ShieldCheck className="w-3 h-3" />
-              <span>Agent</span>
+              <HardDrive className="w-3 h-3" />
+              <span>Disk</span>
             </div>
-            <div className="text-xs font-medium text-emerald-300 truncate">
-              {hardware.pythonAgentReady ? 'Node + Python' : 'Node Bridge'}
+            <div className="font-mono tabular-nums text-sm font-semibold text-emerald-300 truncate">
+              {hardware.diskPercent !== undefined
+                ? `${hardware.diskPercent}%`
+                : hardware.pythonAgentReady
+                ? 'Py Ready'
+                : 'Node'}
             </div>
           </div>
         </div>
@@ -649,12 +1067,39 @@ export const PcVisionAuditCard: React.FC<{
 
       {screenSnapshot && (
         <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
-          <div className="flex items-center justify-between text-[11px] text-slate-400">
-            <span className="truncate">{screenSnapshot.windowTitle || screenSnapshot.activeApp || 'Captured Frame'}</span>
+          <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+            <span className="truncate">
+              {screenSnapshot.monitorLabel ||
+                screenSnapshot.windowTitle ||
+                screenSnapshot.activeApp ||
+                'Captured Frame'}
+            </span>
             <span className="font-mono tabular-nums shrink-0">
-              {new Date(screenSnapshot.capturedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              {new Date(screenSnapshot.capturedAt).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
             </span>
           </div>
+          {(screenSnapshot.ocrEngine || screenSnapshot.captureSource) && (
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono text-cyan-300">
+              <span>
+                Source:{' '}
+                {screenSnapshot.captureSource === 'browser'
+                  ? 'Browser Fallback'
+                  : 'Windows Companion (Local)'}
+              </span>
+              <span>
+                {[
+                  screenSnapshot.ocrEngine,
+                  screenSnapshot.languageApplied?.toUpperCase(),
+                  screenSnapshot.preprocessApplied,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </div>
+          )}
           {screenSnapshot.imageBase64 && (
             <img
               src={
@@ -670,9 +1115,25 @@ export const PcVisionAuditCard: React.FC<{
             <p className="text-xs text-sky-200">{screenSnapshot.verificationSummary}</p>
           )}
           {screenSnapshot.ocrText && (
-            <pre className="text-[10px] font-mono text-slate-400 bg-slate-950/90 rounded p-2 max-h-24 overflow-y-auto whitespace-pre-wrap">
-              {screenSnapshot.ocrText.slice(0, 600)}
-            </pre>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[10px] text-slate-400">
+                <span>
+                  Extracted OCR Text ({screenSnapshot.ocrText.length} chars
+                  {screenSnapshot.deletedAfterOcr ? ' · purged from disk' : ''})
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyOcrText}
+                  className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200"
+                >
+                  {copiedOcr ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                  <span>{copiedOcr ? 'Copied' : 'Copy Text'}</span>
+                </button>
+              </div>
+              <pre className="text-[10px] font-mono text-slate-300 bg-slate-950/90 rounded p-2 max-h-32 overflow-y-auto whitespace-pre-wrap">
+                {screenSnapshot.ocrText.slice(0, 2000)}
+              </pre>
+            </div>
           )}
         </div>
       )}
